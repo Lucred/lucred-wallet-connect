@@ -49,7 +49,8 @@
         <span class="path-badge lending">Lending path</span>
         <p>
           Used when a wallet has at least one completed <strong>borrow → repay
-          cycle</strong> on a lending protocol (currently Blend). This is the
+          cycle</strong> on a lending protocol (currently Blend, its fork BLNT,
+          and K2 Lend). This is the
           strongest signal available, since repaying debt is the clearest evidence
           of creditworthiness — so this path can reach tier A.
         </p>
@@ -535,7 +536,7 @@
           a scam token calling itself "USDC" is never valued at $1.
         </p>
         <ul>
-          <li><strong>Verified list:</strong> XLM, USDC, EURC, PYUSD, AQUA, BLND and Etherfuse's CETES, USTRY and TESOURO. Prices refresh every 6 hours.</li>
+          <li><strong>Verified list:</strong> XLM, USDC, USDT0, EURC, PYUSD, AQUA, BLND, Ondo's USDY, and Etherfuse's CETES, USTRY, TESOURO, MEX, GILTS and KTB. Prices refresh every 6 hours.</li>
           <li><strong>Curated market list:</strong> other tokens on stellar.expert's curated list, only if they trade at least $100,000 a week and the price is under 48 hours old. A thinly traded token's last price isn't treated as a value.</li>
           <li><strong>Everything else is unpriced:</strong> it is listed but not counted in any total.</li>
         </ul>
@@ -647,9 +648,9 @@
             <th scope="col">Asset</th>
             <th scope="col">Counted at</th>
           </tr>
-          <tr><td class="term">USDC, PYUSD</td><td>95% of value</td></tr>
+          <tr><td class="term">USDC, USDT0, PYUSD</td><td>95% of value</td></tr>
           <tr><td class="term">EURC</td><td>90%</td></tr>
-          <tr><td class="term">Etherfuse bonds (CETES, USTRY, TESOURO)</td><td>75%</td></tr>
+          <tr><td class="term">Tokenized bonds &amp; RWAs (Etherfuse CETES, USTRY, TESOURO, MEX, GILTS, KTB; Ondo USDY)</td><td>75%</td></tr>
           <tr><td class="term">XLM</td><td>65%</td></tr>
           <tr><td class="term">AQUA, BLND (reward tokens)</td><td>40%</td></tr>
           <tr><td class="term">Other tokens priced from stellar.expert's list</td><td>30%</td></tr>
