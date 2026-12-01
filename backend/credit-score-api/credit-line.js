@@ -18,13 +18,13 @@ const POLICY = {
   // Collateral: what share of a holding's market value is NOT lendable, by asset class.
   collateralClasses: {
     stable:   { label: "US-dollar stablecoins", haircut: 0.05 },   // USDC, PYUSD
-    stableFx: { label: "Euro stablecoin",       haircut: 0.10 },   // EURC
-    rwa:      { label: "Tokenized bonds",       haircut: 0.25 },   // Etherfuse CETES / USTRY / TESOURO
+    stableFx: { label: "Euro & synthetic-dollar stablecoins", haircut: 0.10 }, // EURC, USDe (synthetic delta-neutral $, not fiat-reserved)
+    rwa:      { label: "Tokenized bonds & yield assets", haircut: 0.25 },   // Etherfuse CETES / USTRY / TESOURO, Ondo USDY, Ethena sUSDe
     major:    { label: "XLM",                   haircut: 0.35 },
     incentive:{ label: "Reward tokens",         haircut: 0.60 },   // AQUA, BLND
     curated:  { label: "Other priced tokens",   haircut: 0.70 }    // priced only via stellar.expert's list
   },
-  verifiedClassByTicker: { USDC: "stable", USDT0: "stable", PYUSD: "stable", EURC: "stableFx", CETES: "rwa", USTRY: "rwa", TESOURO: "rwa", USDY: "rwa", MEX: "rwa", GILTS: "rwa", KTB: "rwa", XLM: "major", AQUA: "incentive", BLND: "incentive" },
+  verifiedClassByTicker: { USDC: "stable", USDT0: "stable", PYUSD: "stable", EURC: "stableFx", USDe: "stableFx", CETES: "rwa", USTRY: "rwa", TESOURO: "rwa", USDY: "rwa", sUSDe: "rwa", MEX: "rwa", GILTS: "rwa", KTB: "rwa", XLM: "major", AQUA: "incentive", BLND: "incentive" },
   lpFactor: 0.90,        // extra factor on pool / vault shares (exit risk, impermanent loss)
   clawbackFactor: 0.50,  // issuer can reclaim the balance
 

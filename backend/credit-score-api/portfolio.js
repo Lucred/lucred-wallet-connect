@@ -54,7 +54,14 @@ const PRICED_TOKENS = {
   // freely transferable (issuer auth_required=false), clawback-enabled (flag reported separately).
   // Largest freely-transferable RWA on Stellar (~$535M, 4,118 holders indexed). Needs the USDY row
   // in asset_prices priced at NAV (yield-bearing, > $1 and rising), not a $1 peg.
-  CB3YA656OYIHU57657I5KGSBRHE5I3OZU4VFC22PYAOANFZHEWNYGAGP: "USDY"
+  CB3YA656OYIHU57657I5KGSBRHE5I3OZU4VFC22PYAOANFZHEWNYGAGP: "USDY",
+  // Ethena USDe + sUSDe (bridged to Stellar via Stargate, launched 2026-11-19; one issuer
+  // GDJ5BNU5…AC5ICH47 for both, on-chain codes USDE/SUSDE). USDe = synthetic delta-neutral $1
+  // dollar (priced live via CoinGecko ethena-usde so a depeg shows up — NOT a hardcoded $1).
+  // sUSDe = staked yield-bearing version, NAV floats > $1 and rises (live via ethena-staked-usde),
+  // never a $1 peg. Clawback-enabled bridge assets (flag reported separately). Both 7 decimals.
+  CCNOV6XVI2O5BSTA3232GIRUQULDEBV7IWGKM6QKI6II5OIIQTU24JJN: "USDe",
+  CACSKWC753QVGC4J6YPDBIR2BEHFVWIAE7CBSS3HOVYMN623OAIQYE2M: "sUSDe"
 };
 
 // Everything NOT on the verified list above can still be priced if it is on stellar.expert's

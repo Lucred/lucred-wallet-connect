@@ -561,7 +561,9 @@ let tokenPriceMap = {}; // contractId -> {usdRate, volume7dUsd, updatedAt}, from
 // 6h cron updates (e.g. Ondo USDY, which accrues yield so its NAV rises daily). The asset_prices row
 // stays the seed/fallback; on each reference refresh we pull the live NAV from a public feed and
 // override just the rate. Non-fatal: any failure keeps the stored value.
-const LIVE_RWA_PRICE_IDS = { USDY: "ondo-us-dollar-yield" }; // ticker -> CoinGecko id
+// ticker -> CoinGecko id. USDY/sUSDe are yield-bearing (NAV rises, must stay live); USDe is a
+// synthetic dollar kept on the live feed too so a depeg is reflected in collateral value, not pinned to $1.
+const LIVE_RWA_PRICE_IDS = { USDY: "ondo-us-dollar-yield", sUSDe: "ethena-staked-usde", USDe: "ethena-usde" };
 
 async function fetchLiveRwaPrices() {
   const ids = Object.values(LIVE_RWA_PRICE_IDS).join(",");
