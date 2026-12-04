@@ -51,6 +51,7 @@ export const TRUSTLESS_WORK_PLATFORMS: PlatformRegistry = {
   GCRYH6M5YLTGZTCAALJPIJGQZY4Z6XFFUVTINCELQG4OGLADUBTAE3OU: { name: "Payroll operator", incomeType: "payroll", include: true, weight: 1.0 }, // biweekly salary escrows ("2da Quincena…") — real wage income
   GCHHIS6YEEGLRBEN3JTRJLLON2BQWFZWFZC5PZYCCEGDSZ5XU4VFQRNX: { name: "Business-sale escrow", incomeType: "sale", include: false }, // one-off asset/domain sales ("Sale of …") — not recurring personal income
   GC6T6GEPPAWOZXIOK6EMXLZ3DJDU4JBY4BV3ZWAWVSO57Q2Z2KN34RCZ: { name: "GrantFox", incomeType: "oss_bounty", include: true, weight: 0.7 }, // confirmed mainnet: titles "Third Campaign - …", 0% fee, USDC; ~$190k to 1,070 contributors (analytics.grantfox.xyz)
+  GC2ICMOROQEHMPAWXZ54IS5U63AAGNIHZ3CITF7YESZ3ULC6ZEJSKQMD: { name: "Proofwork", incomeType: "gig", include: true, weight: 0.6 }, // confirmed mainnet (Hubble tw_init decode): roles.platform of proofwork.online escrows, wasm 2ddb5ef1… (approved multi-release), 0% platform_fee, USDC; first payout 2026-12-02
   // --- ecosystem platforms: fill the account when known (resolve the same way — read roles.platform from one of their mainnet escrows) ---
   // "<trustless_oss>":      { name: "Trustless-OSS", incomeType: "oss_bounty", include: true, weight: 0.7 },
   // "<boundless_platform>": { name: "Boundless",    incomeType: "grant",      include: true, weight: 0.6 },
