@@ -62,6 +62,7 @@ the Fundable note in `registry.ts`; re-run the query periodically to catch furth
 |---|---|---|---|
 | **GrantFox** | TrustlessWork escrow | oss_bounty · 0.7 | live |
 | **Payroll operator** | TrustlessWork escrow | payroll · 1.0 | live |
+| **Proofwork** | TrustlessWork escrow | gig · 0.6 | live (proofwork.online, 0% platform fee, USDC; first payout 2026-12-02) |
 | **Drips Wave** | classic USDC payments | oss_bounty (counts $1 increments) | live, daily cron |
 | **HackMeridian** | classic USDC payments, memo-scoped | event_grant · ×0.35 | live, in payer registry |
 | **Boundless** | own Soroban contract (BQ events) | oss_bounty (bounty) / event_grant (hackathon, grant) · crowdfunding excluded | live, weekly cron |
