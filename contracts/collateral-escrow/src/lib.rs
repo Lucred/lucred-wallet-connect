@@ -17,6 +17,7 @@ use soroban_sdk::{
 const RELEASE: u8 = 1;
 const LIQUIDATE: u8 = 2;
 const MARGIN: u8 = 3;
+const FUND: u8 = 4; // disburse: engine attests the funded terms (principal + apr_bps)
 const SECONDS_PER_YEAR: u64 = 31_536_000;
 
 // Persistent loan entries live ~60 days and are bumped on write; anyone may extend via `bump`.
@@ -200,13 +201,21 @@ impl CollateralEscrow {
     }
 
     /// Treasury funds the loan: transfers USDC to the borrower and activates the loan.
-    pub fn disburse(env: Env, loan_id: BytesN<32>) {
+    ///
+    /// Funding requires TWO keys: the treasury's auth AND a fresh engine attestation over the loan's
+    /// funded terms (`principal` as `amount`, plus `apr_bps`). The `apr_bps`/`principal` stored at
+    /// `deposit` are an unverified borrower claim; this attestation is the engine's signed proof that
+    /// those terms are the ones it priced for this wallet. A borrower who forged a cheaper rate at
+    /// deposit has no valid signature, so this call cannot fund it — their collateral stays recoverable
+    /// via `withdraw` while the loan is still Open.
+    pub fn disburse(env: Env, loan_id: BytesN<32>, seq: u64, expiry: u64, signature: BytesN<64>) {
         let treasury = Self::treasury(&env);
         treasury.require_auth();
         let mut loan = Self::loan(&env, &loan_id);
         if loan.status != LoanStatus::Open {
             panic_with_error!(&env, Error::BadStatus);
         }
+        Self::verify(&env, &loan_id, FUND, seq, expiry, loan.principal, loan.apr_bps, &signature, &mut loan);
         let now = env.ledger().timestamp();
         loan.start = now;
         loan.maturity = if loan.structure == Structure::FixedTerm {
@@ -318,7 +327,7 @@ impl CollateralEscrow {
         if !Self::is_live(&loan) {
             panic_with_error!(&env, Error::BadStatus);
         }
-        Self::verify(&env, &loan_id, RELEASE, seq, expiry, amount, &signature, &mut loan);
+        Self::verify(&env, &loan_id, RELEASE, seq, expiry, amount, 0, &signature, &mut loan);
         if amount <= 0 || amount > loan.collateral_amount {
             panic_with_error!(&env, Error::TooMuch);
         }
@@ -338,7 +347,7 @@ impl CollateralEscrow {
         if !Self::is_live(&loan) {
             panic_with_error!(&env, Error::BadStatus);
         }
-        Self::verify(&env, &loan_id, MARGIN, seq, expiry, deadline as i128, &signature, &mut loan);
+        Self::verify(&env, &loan_id, MARGIN, seq, expiry, deadline as i128, 0, &signature, &mut loan);
         loan.status = LoanStatus::MarginCall(deadline);
         Self::put_loan(&env, &loan_id, &loan);
         env.events().publish((MARGIN_EV, loan.borrower.clone()), (loan_id, deadline));
@@ -353,7 +362,7 @@ impl CollateralEscrow {
         if !Self::is_live(&loan) {
             panic_with_error!(&env, Error::BadStatus);
         }
-        Self::verify(&env, &loan_id, LIQUIDATE, seq, expiry, seize_amount, &signature, &mut loan);
+        Self::verify(&env, &loan_id, LIQUIDATE, seq, expiry, seize_amount, 0, &signature, &mut loan);
         if seize_amount <= 0 || seize_amount > loan.collateral_amount {
             panic_with_error!(&env, Error::TooMuch);
         }
@@ -430,8 +439,10 @@ impl CollateralEscrow {
         loan.debt * (loan.apr_bps as i128) * elapsed / (10_000i128 * SECONDS_PER_YEAR as i128)
     }
 
-    /// Verify a fresh engine attestation and advance the loan's replay sequence.
-    fn verify(env: &Env, loan_id: &BytesN<32>, kind: u8, seq: u64, expiry: u64, amount: i128, signature: &BytesN<64>, loan: &mut Loan) {
+    /// Verify a fresh engine attestation and advance the loan's replay sequence. `apr_bps` is bound
+    /// into the signed payload for the `FUND` (disburse) attestation; the risk actions
+    /// (release/liquidate/margin) don't price a rate and pass `0`.
+    fn verify(env: &Env, loan_id: &BytesN<32>, kind: u8, seq: u64, expiry: u64, amount: i128, apr_bps: u32, signature: &BytesN<64>, loan: &mut Loan) {
         if seq <= loan.last_seq {
             panic_with_error!(env, Error::StaleSeq);
         }
@@ -439,21 +450,23 @@ impl CollateralEscrow {
             panic_with_error!(env, Error::Expired);
         }
         let engine: BytesN<32> = env.storage().instance().get(&DataKey::Engine).unwrap_or_else(|| panic_with_error!(env, Error::NotInitialized));
-        let msg = attestation_message(env, loan_id, kind, seq, expiry, amount);
+        let msg = attestation_message(env, loan_id, kind, seq, expiry, amount, apr_bps);
         env.crypto().ed25519_verify(&engine, &msg, signature); // panics on mismatch
         loan.last_seq = seq;
     }
 }
 
 /// Canonical attestation payload the engine signs and the contract verifies:
-/// loan_id(32) ++ kind(1) ++ seq(8 BE) ++ expiry(8 BE) ++ amount(16 BE, i128).
-pub fn attestation_message(env: &Env, loan_id: &BytesN<32>, kind: u8, seq: u64, expiry: u64, amount: i128) -> Bytes {
+/// loan_id(32) ++ kind(1) ++ seq(8 BE) ++ expiry(8 BE) ++ amount(16 BE, i128) ++ apr_bps(4 BE, u32).
+/// `apr_bps` is meaningful only for the `FUND` attestation; other kinds sign it as 0.
+pub fn attestation_message(env: &Env, loan_id: &BytesN<32>, kind: u8, seq: u64, expiry: u64, amount: i128, apr_bps: u32) -> Bytes {
     let mut m = Bytes::new(env);
     m.extend_from_array(&loan_id.to_array());
     m.extend_from_array(&[kind]);
     m.extend_from_array(&seq.to_be_bytes());
     m.extend_from_array(&expiry.to_be_bytes());
     m.extend_from_array(&amount.to_be_bytes());
+    m.extend_from_array(&apr_bps.to_be_bytes());
     m
 }
 

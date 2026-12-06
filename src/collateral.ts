@@ -37,8 +37,27 @@ function poolErr(msg = ""): string {
   if (/getaccount|not.*found|404/.test(m)) return "Fund XLM for fees first (use the faucet).";
   return "That didn't go through. Check your amount and balance, then try again.";
 }
-// Indicative borrow APR by underlying risk class (the real rate comes from the engine at quote time).
+// Borrow APR by underlying risk class — the rate at an EXCELLENT score with no repayment history.
+// The actual rate is score-variable (see collateralApr): a lower score adds a light risk premium and
+// completed borrow→repay cycles earn a discount. Collateral is the primary protection, so the score
+// weight here is deliberately small vs unsecured lines.
 const APR_BY_CLASS: Record<string, number> = { stable: 0.14, stableFx: 0.145, rwa: 0.16, major: 0.165, incentive: 0.175, curated: 0.185 };
+const SCORE_APR_WEIGHT = 0.35;        // share of the score premium that feeds collateral APR (light — collateral protects)
+const SCORE_PREMIUM_MAX = 0.10;       // max raw score premium (at score 0), before the weight
+const SCORE_EXCELLENT = 90;           // score at/above which the premium is 0 (class rate is the floor)
+const CYCLE_APR_DISCOUNT = 0.004;     // APR cut per completed borrow→repay cycle (0.4%)
+const CYCLE_DISCOUNT_CAP = 5;         // cycles counted toward the discount (max −2.0%)
+const COLLATERAL_APR_FLOOR = 0.06;    // never price a collateral line below 6% APR
+
+// Score-variable collateral APR = classRate + weight·scorePremium(score) − cycleDiscount, floored.
+// score null (pre-connect / API down) → indicative class rate, matching the prior behavior.
+function collateralApr(cls: string, score: number | null, cycles = 0): number {
+  const classRate = APR_BY_CLASS[cls] ?? 0.14;
+  if (score === null) return classRate;
+  const sp = Math.min(1, Math.max(0, (SCORE_EXCELLENT - score) / SCORE_EXCELLENT)) * SCORE_PREMIUM_MAX;
+  const discount = Math.min(cycles, CYCLE_DISCOUNT_CAP) * CYCLE_APR_DISCOUNT;
+  return Math.max(COLLATERAL_APR_FLOOR, classRate + SCORE_APR_WEIGHT * sp - discount);
+}
 
 interface Collat { shareToken: string; symbol: string; label: string; kind: string; underlyingClass: string; advanceRate: number; liquidationLtv: number; priceSource: string; parUsd: number | null; }
 
@@ -55,6 +74,14 @@ let sel: Collat | null = null;
 let selValue = 0; // USD value of the selected position
 let selRaw = 0n; // raw balance of the selected share-token
 let maxBorrow = 0;
+let walletScore: number | null = null; // from /credit-line; null until loaded (then indicative class rate)
+let cyclesDone = 0;                     // completed borrow→repay cycles from the pool (APR discount)
+let creditLoaded = false;
+// The AUTHORITATIVE apr (basis points) for the selected token, from GET /collateral/quote. The server
+// signs a FUND attestation over exactly this number, so we deposit THIS — collateralApr() above is only
+// an indicative preview shown before the quote resolves (or if the API is unreachable). Keyed by token.
+let selAprBps: number | null = null;
+const quoteCache = new Map<string, number>();
 
 const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
 const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 0 });
@@ -130,6 +157,48 @@ async function valueOf(c: Collat, raw: bigint): Promise<number> {
   return Number(amounts[0] ?? 0n) / ONE;
 }
 
+// Pull the wallet's score (/credit-line, score under `inputs` like scorePage.ts) + completed pool
+// cycles once, so collateralApr can price the line to the borrower. Any failure leaves the indicative rate.
+async function loadCreditProfile(): Promise<void> {
+  if (!address || creditLoaded) return;
+  try {
+    if (API) {
+      const res = await fetch(`${API.replace(/\/$/, "")}/credit-line?wallet=${encodeURIComponent(address)}`);
+      if (res.ok) {
+        const data = await res.json();
+        const s = data.inputs ? data.inputs : (data.score && typeof data.score === "object" ? data.score : data);
+        walletScore = Math.round(Number(s?.score) || 0); // 0 is a real score (new wallet → max premium)
+      }
+    }
+  } catch { /* keep indicative class rate */ }
+  try {
+    const hist = await readCall<Record<string, unknown>>(POOL, "get_history", [sAddr(address)], address);
+    cyclesDone = Number((hist as Record<string, unknown>)?.cycles_completed || 0) || 0;
+  } catch { /* 0 cycles */ }
+  creditLoaded = true;
+}
+
+// Fetch the AUTHORITATIVE apr (bps) for a token from the server — the exact rate the engine will sign
+// and the contract will fund. Cached per token. Returns null if the API is unreachable (then we fall
+// back to the indicative local rate for display; the deposit still uses the local value, which equals
+// the server's for the same score+cycles since the formula is shared).
+async function fetchQuoteApr(token: string): Promise<number | null> {
+  if (!address || !API) return null;
+  if (quoteCache.has(token)) return quoteCache.get(token)!;
+  try {
+    const url = `${API.replace(/\/$/, "")}/collateral/quote?wallet=${encodeURIComponent(address)}&token=${encodeURIComponent(token)}`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const bps = Math.round(Number(data?.aprBps));
+    if (!Number.isFinite(bps) || bps <= 0) return null;
+    quoteCache.set(token, bps);
+    return bps;
+  } catch {
+    return null;
+  }
+}
+
 async function select(i: number) {
   sel = list[i];
   renderList();
@@ -140,8 +209,13 @@ async function select(i: number) {
     setBorrowState("connect");
   }
   $("selChip").textContent = `${sel.symbol} · ${Math.round(sel.advanceRate * 100)}% advance`;
-  $("aprLine").textContent = `${((APR_BY_CLASS[sel.underlyingClass] ?? 0.14) * 100).toFixed(1)}%`;
+  $("aprLine").textContent = `${(collateralApr(sel.underlyingClass, walletScore, cyclesDone) * 100).toFixed(1)}%`;
   if (address) {
+    await loadCreditProfile();
+    // Prefer the server's authoritative rate; fall back to the local preview until/if it resolves.
+    selAprBps = await fetchQuoteApr(sel.shareToken);
+    const aprPct = selAprBps != null ? selAprBps / 100 : collateralApr(sel.underlyingClass, walletScore, cyclesDone) * 100;
+    $("aprLine").textContent = `${aprPct.toFixed(1)}%`;
     selRaw = BigInt(await readCall<bigint>(sel.shareToken, "balance", [sAddr(address)], address));
     selValue = await valueOf(sel, selRaw);
     maxBorrow = Math.floor(selValue * sel.advanceRate);
@@ -214,7 +288,9 @@ async function borrow() {
   const btn = $<HTMLButtonElement>("borrowBtn");
   btn.disabled = true; btn.textContent = "Pledging collateral…";
   const loanId = randomLoanId();
-  const aprBps = Math.round((APR_BY_CLASS[sel.underlyingClass] ?? 0.14) * 10000);
+  // Deposit the SERVER-AUTHORITATIVE apr the engine will sign; the local value is an exact-matching
+  // fallback (shared formula) only if the quote endpoint was unreachable.
+  const aprBps = selAprBps != null ? selAprBps : Math.round(collateralApr(sel.underlyingClass, walletScore, cyclesDone) * 10000);
   try {
     const tx = await invoke(ESCROW, "deposit", [
       sBytes32(loanId), sAddr(address), sAddr(sel.shareToken),
@@ -464,6 +540,7 @@ function wire() {
   $("walletBtn").addEventListener("click", async () => {
     try {
       address = await connect();
+      creditLoaded = false; walletScore = null; cyclesDone = 0; selAprBps = null; quoteCache.clear();
       $("walletLbl").textContent = short(address);
       renderList();
       await renderPoolCard();

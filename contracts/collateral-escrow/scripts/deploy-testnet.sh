@@ -59,16 +59,37 @@ stellar contract invoke --id "$ESCROW" --source esc_borrower --network $NET -- \
   deposit --loan_id "$LOAN_ID" --borrower "$BORROWER" --collateral_token "$COLL" \
   --collateral_amount 1000 --principal 600 --apr_bps 1200 --structure OpenEnded --term_days 0 >/dev/null
 
-echo "==> disburse (treasury sends 600 USDC to borrower; loan -> Active)"
-stellar contract invoke --id "$ESCROW" --source esc_treasury --network $NET -- disburse --loan_id "$LOAN_ID" >/dev/null
+echo "==> disburse (treasury funds 600 USDC; now needs a FUND attestation binding principal 600 + apr_bps 1200)"
+NOW=$(date +%s); EXPIRY=$((NOW + 3600))
+FUND_SIG=$(node -e "const a=require('$ATT');const k=a.engineKeyFromSeed('$ENGINE_SEED');console.log(a.sign({loanId:'$LOAN_ID',kind:'fund',seq:1,expiry:$EXPIRY,amount:600,aprBps:1200},k).toString('hex'))")
+stellar contract invoke --id "$ESCROW" --source esc_treasury --network $NET -- \
+  disburse --loan_id "$LOAN_ID" --seq 1 --expiry "$EXPIRY" --signature "$FUND_SIG" >/dev/null
 echo "    borrower USDC balance:"
 stellar contract invoke --id "$USDC" --source esc_admin --network $NET -- balance --id "$BORROWER"
 
-echo "==> release 200 COLL with a node-signed engine attestation"
-NOW=$(date +%s); EXPIRY=$((NOW + 3600))
-SIG=$(node -e "const a=require('$ATT');const k=a.engineKeyFromSeed('$ENGINE_SEED');console.log(a.sign({loanId:'$LOAN_ID',kind:'release',seq:1,expiry:$EXPIRY,amount:200},k).toString('hex'))")
+# Negative check: a FUND attestation for a CHEAPER apr (100 bps) must NOT fund a loan stored at 1200 bps.
+# The main loan already locked all 1000 COLL, so mint a little fresh collateral for this second loan.
+echo "==> negative check: funding with a forged-cheap apr attestation is rejected"
+stellar contract invoke --id "$COLL" --source esc_issuer --network $NET -- mint --to "$BORROWER" --amount 100 >/dev/null
+BAD_ID="09$(printf '09%.0s' $(seq 1 31))"
 stellar contract invoke --id "$ESCROW" --source esc_borrower --network $NET -- \
-  release --loan_id "$LOAN_ID" --amount 200 --seq 1 --expiry "$EXPIRY" --signature "$SIG" >/dev/null
+  deposit --loan_id "$BAD_ID" --borrower "$BORROWER" --collateral_token "$COLL" \
+  --collateral_amount 100 --principal 60 --apr_bps 100 --structure OpenEnded --term_days 0 >/dev/null
+NOW=$(date +%s); BAD_EXPIRY=$((NOW + 3600))
+# Engine signs the TRUE price (1200 bps); it never signs the forged 100 bps the borrower stored.
+BAD_SIG=$(node -e "const a=require('$ATT');const k=a.engineKeyFromSeed('$ENGINE_SEED');console.log(a.sign({loanId:'$BAD_ID',kind:'fund',seq:1,expiry:$BAD_EXPIRY,amount:60,aprBps:1200},k).toString('hex'))")
+if stellar contract invoke --id "$ESCROW" --source esc_treasury --network $NET -- \
+     disburse --loan_id "$BAD_ID" --seq 1 --expiry "$BAD_EXPIRY" --signature "$BAD_SIG" >/dev/null 2>&1; then
+  echo "    !! SECURITY REGRESSION: forged-apr loan was funded"; exit 1
+else
+  echo "    ok: contract rejected the mismatched-apr disbursement (collateral recoverable via withdraw)"
+fi
+
+echo "==> release 200 COLL with a node-signed engine attestation (seq 2 — the FUND attestation used seq 1)"
+NOW=$(date +%s); EXPIRY=$((NOW + 3600))
+SIG=$(node -e "const a=require('$ATT');const k=a.engineKeyFromSeed('$ENGINE_SEED');console.log(a.sign({loanId:'$LOAN_ID',kind:'release',seq:2,expiry:$EXPIRY,amount:200},k).toString('hex'))")
+stellar contract invoke --id "$ESCROW" --source esc_borrower --network $NET -- \
+  release --loan_id "$LOAN_ID" --amount 200 --seq 2 --expiry "$EXPIRY" --signature "$SIG" >/dev/null
 echo "    borrower COLL balance (expect 200 released):"
 stellar contract invoke --id "$COLL" --source esc_admin --network $NET -- balance --id "$BORROWER"
 

@@ -14,6 +14,8 @@ const { fetchOssContribution } = require("./oss-contribution");
 const { compositeScore } = require("./underwriting-sources");
 const collateralEngine = require("./collateral-engine");
 const { getCollateralRegistry, supportedCollateral, activeNetwork } = require("./collateral-registry");
+const { collateralAprBps } = require("./collateral-apr");
+const { readPoolCycles } = require("./collateral-onchain");
 const { getClassicActivity, classicPoints } = require("./classic-activity");
 const { createAnalytics } = require("./analytics");
 const { resolveSorobanDomain, isSorobanDomain } = require("./soroban-domains");
@@ -1059,6 +1061,36 @@ app.get("/credit-line", async (req, res) => {
 // Public + read-only; the frontend's collateral picker reads this instead of hardcoding a list.
 app.get("/collateral/supported", (req, res) => {
   res.json({ network: activeNetwork(), collateral: supportedCollateral() });
+});
+
+// GET /collateral/quote?wallet=&token= -> the AUTHORITATIVE score-variable APR for a collateral line.
+// This is the rate the frontend must deposit (its own collateralApr is only an indicative preview) and
+// the exact rate the auto-disburser will sign a FUND attestation over — so an honest deposit matches
+// on-chain and funds. Derived from the wallet's live score + completed pool cycles + the collateral's
+// risk class. `token` is the share-token contract id (keys the registry for the class); if it's unknown,
+// an optional `class` query param is used, else the base `stable` class.
+const COLLATERAL_CLASSES = new Set(["stable", "stableFx", "rwa", "major", "incentive", "curated"]);
+app.get("/collateral/quote", async (req, res) => {
+  const wallet = await resolveWallet(req.query.wallet);
+  if (!wallet) {
+    return res.status(400).json({ error: INVALID_WALLET_MSG });
+  }
+  const token = String(req.query.token || "").trim();
+  const reg = getCollateralRegistry()[token];
+  const cls = (reg && reg.underlyingClass) || (COLLATERAL_CLASSES.has(req.query.class) ? req.query.class : "stable");
+  try {
+    const scoreObj = await computeWalletScore(wallet);
+    const score = Math.round(Number(scoreObj && scoreObj.score) || 0);
+    const cycles = await readPoolCycles(wallet); // best-effort; 0 on failure (most conservative rate)
+    const aprBps = collateralAprBps(cls, score, cycles);
+    res.json({ wallet, token: token || null, class: cls, score, cycles, aprBps, aprPct: aprBps / 100, policyVersion: POLICY.version });
+  } catch (err) {
+    console.error("collateral quote error:", err);
+    if (err.message === "QUERY_TIMEOUT") {
+      return res.status(504).json({ error: "This wallet has unusually high transaction volume and timed out while scoring. Please try again." });
+    }
+    res.status(500).json({ error: "Could not price a collateral line right now." });
+  }
 });
 
 // ---- dfToken-backed USDC credit (see collateral-engine.js) ----

@@ -8,9 +8,9 @@
   "dependencies": {
     "@google-cloud/bigquery": "^7.9.0",
     "@noble/hashes": "^2.2.0",
-    "express": "^4.19.2",
+    "@stellar/stellar-sdk": "^17.5.0",
     "cors": "^2.8.5",
-    "@stellar/stellar-sdk": "^17.2.1"
+    "express": "^4.19.2"
   },
   "engines": {
     "node": ">=20"

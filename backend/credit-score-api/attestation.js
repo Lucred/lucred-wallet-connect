@@ -1,23 +1,33 @@
 // Engine attestation signing for the collateral-escrow contract (Stage B).
 //
-// The off-chain engine signs short-lived ed25519 attestations that authorize partial release and
-// liquidation on-chain. The contract verifies the signature over this EXACT canonical payload
-// (see contracts/collateral-escrow/src/lib.rs `attestation_message`):
+// The off-chain engine signs short-lived ed25519 attestations that authorize disbursement (funding),
+// partial release and liquidation on-chain. The contract verifies the signature over this EXACT
+// canonical payload (see contracts/collateral-escrow/src/lib.rs `attestation_message`):
 //
-//   loan_id(32) || kind(1) || seq(8, big-endian u64) || expiry(8, big-endian u64) || amount(16, big-endian i128)
+//   loan_id(32) || kind(1) || seq(8, big-endian u64) || expiry(8, big-endian u64)
+//     || amount(16, big-endian i128) || apr_bps(4, big-endian u32)
 //
-// kind: 1 = release, 2 = liquidate, 3 = margin_call. `seq` must strictly increase per loan (replay
-// protection); `expiry` is a ledger (unix) timestamp after which the contract rejects it.
+// kind: 1 = release, 2 = liquidate, 3 = margin_call, 4 = fund (disburse). `seq` must strictly increase
+// per loan (replay protection); `expiry` is a ledger (unix) timestamp after which the contract rejects
+// it. `apr_bps` is meaningful only for the `fund` attestation (and binds the funded rate); the risk
+// actions don't price a rate and MUST sign apr_bps = 0 so the bytes match the contract.
 //
 // The engine private key never leaves the server (Secret Manager on testnet; Cloud KMS for mainnet).
 const crypto = require("crypto");
 
-const KIND = { release: 1, liquidate: 2, margin_call: 3 };
+const KIND = { release: 1, liquidate: 2, margin_call: 3, fund: 4 };
 
 function u64be(n) {
   const b = Buffer.alloc(8);
   let x = BigInt.asUintN(64, BigInt(n));
   for (let i = 7; i >= 0; i--) { b[i] = Number(x & 0xffn); x >>= 8n; }
+  return b;
+}
+
+function u32be(n) {
+  const b = Buffer.alloc(4);
+  let x = BigInt.asUintN(32, BigInt(n));
+  for (let i = 3; i >= 0; i--) { b[i] = Number(x & 0xffn); x >>= 8n; }
   return b;
 }
 
@@ -28,13 +38,17 @@ function i128be(v) {
   return b;
 }
 
-/** Build the canonical 65-byte attestation message. loanId: 32-byte Buffer or 64-char hex. */
-function buildMessage({ loanId, kind, seq, expiry, amount }) {
+/**
+ * Build the canonical 69-byte attestation message. loanId: 32-byte Buffer or 64-char hex.
+ * `aprBps` defaults to 0, so release/liquidate/margin_call callers need not pass it; the `fund`
+ * attestation MUST pass the loan's funded apr_bps.
+ */
+function buildMessage({ loanId, kind, seq, expiry, amount, aprBps = 0 }) {
   const id = Buffer.isBuffer(loanId) ? loanId : Buffer.from(String(loanId).replace(/^0x/, ""), "hex");
   if (id.length !== 32) throw new Error("loanId must be 32 bytes");
   const k = typeof kind === "number" ? kind : KIND[kind];
   if (!k || k < 1 || k > 255) throw new Error("invalid kind");
-  return Buffer.concat([id, Buffer.from([k]), u64be(seq), u64be(expiry), i128be(amount)]);
+  return Buffer.concat([id, Buffer.from([k]), u64be(seq), u64be(expiry), i128be(amount), u32be(aprBps)]);
 }
 
 /** Load an ed25519 private key from a 32-byte seed (hex). Wraps the seed in the PKCS8 DER prefix. */
@@ -63,4 +77,4 @@ function verify(params, signature, publicKeyRawBuf) {
   return crypto.verify(null, buildMessage(params), pub, signature);
 }
 
-module.exports = { KIND, buildMessage, engineKeyFromSeed, publicKeyRaw, sign, verify, u64be, i128be };
+module.exports = { KIND, buildMessage, engineKeyFromSeed, publicKeyRaw, sign, verify, u64be, u32be, i128be };
