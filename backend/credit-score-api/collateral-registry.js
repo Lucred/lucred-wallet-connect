@@ -52,7 +52,7 @@ const REGISTRIES = {
       priceSource: "par",
       parUsd: 1,
       faucet: "CB5LTMEKUKMSTRBC4CMML5YAHBCPHIDTPZ6F6INKX56FS6XA73C4Y7S3",
-      escrow: "CCM4QHKGCEAE3FKNB3SGJ74ZHPHLWNAAB5BBVMDECXISB26MXAPHNFZG",
+      escrow: "CBABSQ52EBBLIJPTYQRGT7FGZ57ILU4BFFXFWGHFRUOOPQNOYEDLJ7V4",
       enabled: true,
     },
     // Etherfuse CETES — first RWA collateral on testnet, a tokenized Mexican CETES T-bill issued by

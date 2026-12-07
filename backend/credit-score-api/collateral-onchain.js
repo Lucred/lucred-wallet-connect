@@ -10,7 +10,7 @@ const { rpc, Contract, TransactionBuilder, Networks, Account, Keypair, scValToNa
 
 const TESTNET_RPC = process.env.TESTNET_RPC_URL || "https://soroban-testnet.stellar.org";
 const POOL = process.env.TESTNET_POOL || "CDW4G2YMN5RIXFTS6CW6XVNKPHJI4WZNAMUNHVKQZBD3G7QT45HELX63";
-const ESCROW = process.env.TESTNET_ESCROW || "CCM4QHKGCEAE3FKNB3SGJ74ZHPHLWNAAB5BBVMDECXISB26MXAPHNFZG";
+const ESCROW = process.env.TESTNET_ESCROW || "CBABSQ52EBBLIJPTYQRGT7FGZ57ILU4BFFXFWGHFRUOOPQNOYEDLJ7V4";
 const ONE = 10_000_000;
 
 const server = new rpc.Server(TESTNET_RPC);
