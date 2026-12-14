@@ -174,6 +174,32 @@ These make the existing API adoptable by partners and cost days, not weeks.
       portfolio/score responses so consumers can assess freshness programmatically.
 - [ ] **[planned] MCP-compatible agent skills** over the API so wallets/neobanks/AI agents can
       call scoring and credit without building a bureau.
+- [ ] **[planned] On-chain score oracle — signed score attestations (3 phases).** Make the LCRD
+      score verifiable *inside* a Soroban contract so any lender can price off it without trusting an
+      off-chain RPC call. Build directly on the engine-attestation primitive that already ships:
+      `backend/credit-score-api/attestation.js` (ed25519 `buildMessage`/`sign`/`verify`,
+      `engineKeyFromSeed`) and the escrow's on-chain verifier
+      (`contracts/collateral-escrow/src/lib.rs` `attestation_message()`/`verify()` —
+      seq-replay + expiry + `env.crypto().ed25519_verify` against a stored engine key). The crypto,
+      key loading, byte encoders, and the JS↔Rust parity-test pattern (14/14 escrow tests) are reused
+      as-is; only the signed payload changes from *loan terms* to *subject + score*.
+      - **Phase 1 (closest to shippable) — pull oracle.** New `contracts/score-oracle/`: stores the
+        engine pubkey + model version (admin-rotatable, like the escrow's `Engine` key), exposes
+        `verify_score(subject, score, model, expiry, nonce, sig) -> score` (panics if expired/invalid),
+        emits a verify event. New score-attestation payload
+        `DOMAIN_TAG ++ subject.to_xdr() ++ score(u32) ++ model(u32) ++ expiry(u64) ++ nonce(32)`,
+        mirrored by `buildScoreMessage`/`signScore` added to `attestation.js`, plus a
+        `GET /score/attestation?subject=&nonce=` endpoint. Four musts: (1) a **separate** engine key
+        from the escrow's + a leading **domain tag** so a score message can never collide with a
+        69-byte loan attestation; (2) bind `subject.to_xdr()` so a score can't be lifted to another
+        wallet; (3) no stored seq in the pull model → short TTL + consumer-supplied `nonce` as the
+        stateless replay guard; (4) **dogfood** — switch the pool's `set_line(...)` to verify a score
+        attestation on-chain instead of trusting the underwriter's RPC call.
+      - **Phase 2 — on-chain ScoreRegistry.** SEP-40 / Reflector-style `get_score(subject)` read with
+        lazy writes + a keeper and TTL/staleness, so consumers read a stored score instead of
+        submitting an attestation each time.
+      - **Phase 3 — hardening.** Threshold signing, a dispute window, subject opt-in via
+        `require_auth`, and banded / ZK range-proof scores for privacy.
 
 ## Positions-API depth (only if productizing positions)
 
