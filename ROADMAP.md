@@ -167,6 +167,10 @@ These make the existing API adoptable by partners and cost days, not weeks.
 - [ ] **[planned] Generated client SDKs** (TypeScript, Go, Python) from the OpenAPI spec via
       openapi-generator; versioned with the spec. Publish to npm with a docs site and a first
       external demo.
+- [ ] **[planned] Sandbox + test keys + hosted docs site.** A partner dev must get a score back
+      in minutes without talking to us: API-key auth, rate limits, a sandbox environment, and a
+      hosted docs site generated from the OpenAPI spec. Prerequisite for every integration mode in
+      the Distribution section below.
 - [ ] **[planned] Parity / snapshot fixtures** — ledger-pinned JSON snapshots for a few sample
       addresses, independently verifiable against the live endpoint. Trust artifact for scoring +
       portfolio outputs.
@@ -280,6 +284,34 @@ API is a candidate data source/partner.
       on mainnet with addresses on Stellar Expert and the audit report linked.
 - [ ] **[planned] Mainnet product live — real USDC, monitoring on.** Real mainnet loans with
       hashes + a 7-day log; SLOs: score-api p95 < 400ms under load, indexer < 15 min behind tip.
+
+## Distribution & partner integration (neobanks, savings platforms)
+
+Make what's already built adoptable with near-zero lift, so growth comes from partners
+**embedding** the score + credit — not from us acquiring end-users. A neobank or savings
+platform integrates only when the technical lift is near-zero *and* the economics are obvious.
+These items lean on the Developer-surface work above (OpenAPI, SDKs, sandbox), not new engine code.
+
+- [ ] **[planned] Integration modes — the menu.** Four ways a partner plugs in, lowest lift first:
+      (1) **hosted API + keys** — their backend calls `/score`, `/credit-line`, `/df-credit/*`
+      (needs the OpenAPI + SDK + sandbox items above); (2) **drop-in widget** — an embeddable
+      "borrow against your savings" component (this is df-credit **Stage C**); (3) **on-chain
+      oracle** — the partner's Soroban contract verifies the signed score itself (the score-oracle
+      item above, for crypto-native integrators); (4) **white-label underwriting** — we run score +
+      decision as a service, they brand it. For neobanks / savings platforms, (1) and (2) are the
+      real channels; (3) is for on-chain-native lenders.
+- [ ] **[planned] Savings-platform wedge — borrow-against-savings for DeFindex platforms.** Savings
+      platforms already route deposits into DeFindex vaults, and we can see their depositors on-chain
+      (Meru ~29k, Beans ~765, Seevcash ~358, Vaquita, Hana…). df-credit — borrow USDC against DeFindex
+      vault shares without withdrawing — is a drop-in upsell for exactly those platforms: they add
+      liquidity-without-unwinding-yield for users who already hold the positions, and we already have
+      the engine (`collateral-engine.js`, the `/df-credit/*` endpoints, `borrow.html`). Go to the
+      platforms whose depositors are already visible, and treat **DeFindex itself as a channel** —
+      every vault is a potential embed. This is the sharpest distribution wedge we have.
+- [ ] **[planned] Partner-facing GTM package (non-engineering).** The half that closes deals, not
+      code: a one-page integration pitch aimed at savings platforms (the df-credit wedge + the
+      depositor data as the hook), clear economics (rev-share on interest vs per-call pricing), and a
+      compliance / data-handling story. A regulated partner's blocker is usually legal, not technical.
 
 ## Related repos / parallel tracks
 
