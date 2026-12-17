@@ -70,8 +70,19 @@ assert.strictEqual(dfTest.priceSource, "par");
 assert.strictEqual(dfTest.parUsd, 1);
 assert.ok(dfTest.faucet && dfTest.faucet.startsWith("C"), "mock dfToken should carry its faucet address");
 
-// 7. Mainnet is an empty placeholder today (filled in at launch) — must not throw.
-assert.deepStrictEqual(getCollateralRegistry("mainnet"), {});
-assert.deepStrictEqual(supportedCollateral("mainnet"), []);
+// 7. Mainnet carries the first RWA collateral: Ondo USDY (directly-held asset, rwa class, clawback).
+const mainnet = supportedCollateral("mainnet");
+const usdy = mainnet.find((c) => c.symbol === "USDY");
+assert.ok(usdy, "Ondo USDY should be in the mainnet collateral list");
+assert.strictEqual(usdy.kind, "asset", "USDY is a directly-held asset, not a vault share token");
+assert.strictEqual(usdy.underlyingClass, "rwa");
+assert.strictEqual(usdy.clawback, true, "USDY is clawback-enabled → 0.50 factor applies");
+assert.strictEqual(usdy.protocol, "ondo");
+assert.ok(usdy.issuer && usdy.issuer.startsWith("G"), "USDY entry should carry its classic issuer");
+assert.strictEqual(
+  usdy.shareToken,
+  "CB3YA656OYIHU57657I5KGSBRHE5I3OZU4VFC22PYAOANFZHEWNYGAGP",
+  "USDY collateral is keyed by its SAC contract id (matches PRICED_TOKENS)"
+);
 
 console.log("all collateral-registry assertions passed");

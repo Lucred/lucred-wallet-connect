@@ -82,9 +82,36 @@ const REGISTRIES = {
   },
 
   // Seeded at mainnet launch, after risk sign-off, with real vault/LP share-token contract ids.
-  // Same entry shape as testnet above. Left empty on purpose until then (empty = fall back to the
-  // engine's existing "any priced, transferable position" behaviour, so nothing breaks pre-launch).
-  mainnet: {},
+  // Same entry shape as testnet above.
+  mainnet: {
+    // Ondo USDY — first mainnet RWA collateral: a yield-bearing tokenized short US-Treasury wrapper,
+    // the largest freely-transferable RWA on Stellar (~$535M, ~4.1k holders indexed). Held DIRECTLY in
+    // the wallet as a classic-asset SAC (kind "asset"), so the engine values it via tokenCollateral +
+    // the `rwa` haircut class, exactly like testnet CETES. Verified on mainnet Horizon: issuer
+    // GAJMPX5N…DAZ6, auth_required=false (freely transferable, so the escrow can custody it), but
+    // auth_revocable=true + auth_clawback_enabled=true → clawback:true applies POLICY.clawbackFactor
+    // (0.50), so effective lendable = market × (1 − 0.25 rwa haircut) × 0.50 = 37.5% (same shape as
+    // CETES). SAC id derived from USDY:GAJMPX5N… on PUBLIC and matches portfolio.js PRICED_TOKENS.
+    // USD price is NAV (yield-bearing, > $1 and rising) — NOT a $1 peg: served by the live-NAV override
+    // in index.js (LIVE_RWA_PRICE_IDS: "ondo-us-dollar-yield"), with any asset_prices row as fallback.
+    // NOTE: this enables the off-chain QUOTE (valuation) against real mainnet holders. The on-chain
+    // DRAW (escrow allowlist of the USDY SAC + treasury USDC disbursement) rides on the mainnet
+    // escrow/pool deployment and is intentionally not gated here.
+    CB3YA656OYIHU57657I5KGSBRHE5I3OZU4VFC22PYAOANFZHEWNYGAGP: {
+      protocol: "ondo",
+      kind: "asset",
+      label: "Ondo USDY (tokenized US T-bill yield)",
+      symbol: "USDY",
+      underlyingClass: "rwa",
+      advanceBps: 6500,          // ceiling; clawback makes the 37.5% lendable value the binding cap
+      liquidationLtvBps: 8800,
+      priceSource: "asset_prices", // live-NAV override in index.js keeps it fresh; asset_prices is fallback
+      clawback: true,
+      issuer: "GAJMPX5NBOG6TQFPQGRABJEEB2YE7RFRLUKJDZAZGAD5GFX4J7TADAZ6",
+      decimals: 7,
+      enabled: true,
+    },
+  },
 };
 
 // Which network's collateral list is active. Defaults to testnet (where we are today); flip to
