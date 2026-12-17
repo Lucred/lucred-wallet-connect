@@ -15,7 +15,7 @@
 // map from BigQuery + the live-NAV override at runtime; here we fetch the same inputs standalone so the
 // demo is self-contained and verifiable (same pattern as the CETES testnet script).
 const { quote } = require("../collateral-engine");
-const { getCollateralRegistry } = require("../collateral-registry");
+const { getQuoteRegistry, getCollateralRegistry, settleNetwork } = require("../collateral-registry");
 
 const HORIZON = process.env.HORIZON_URL || "https://horizon.stellar.org";
 const USDY_ISSUER = "GAJMPX5NBOG6TQFPQGRABJEEB2YE7RFRLUKJDZAZGAD5GFX4J7TADAZ6";
@@ -92,7 +92,11 @@ async function readUsdyTrustline(wallet) {
     components: [{ key: "tenure", points: 15, max: 15 }],
   };
 
-  const registry = getCollateralRegistry("mainnet");
-  const q = quote({ portfolio, score, structure: "open_ended" }, undefined, registry);
-  console.log(JSON.stringify({ navUsd: nav, portfolio, quote: q }, null, 2));
+  // Value against the QUOTE registry (sees mainnet USDY); tag drawability against the SETTLE registry
+  // (testnet today). Expect quoteOnly:true until the escrow is on mainnet. Set COLLATERAL_NETWORK=mainnet
+  // to simulate post-launch (USDY becomes drawable).
+  const quoteReg = getQuoteRegistry();
+  const settleReg = getCollateralRegistry(settleNetwork());
+  const q = quote({ portfolio, score, structure: "open_ended" }, undefined, quoteReg, settleReg);
+  console.log(JSON.stringify({ navUsd: nav, settleNetwork: settleNetwork(), portfolio, quote: q }, null, 2));
 })().catch((e) => { console.error("ERROR:", e.message); process.exit(1); });

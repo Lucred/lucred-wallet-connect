@@ -13,7 +13,7 @@ const { computeOffers, POLICY } = require("./credit-line");
 const { fetchOssContribution } = require("./oss-contribution");
 const { compositeScore } = require("./underwriting-sources");
 const collateralEngine = require("./collateral-engine");
-const { getCollateralRegistry, supportedCollateral, activeNetwork } = require("./collateral-registry");
+const { getCollateralRegistry, getQuoteRegistry, supportedQuoteCollateral, isDrawable, activeNetwork, settleNetwork } = require("./collateral-registry");
 const { collateralAprBps } = require("./collateral-apr");
 const { readPoolCycles } = require("./collateral-onchain");
 const { getClassicActivity, classicPoints } = require("./classic-activity");
@@ -1060,7 +1060,9 @@ app.get("/credit-line", async (req, res) => {
 // collateral-registry.js) — the exact tokens the app looks for in a wallet, with each one's sizing.
 // Public + read-only; the frontend's collateral picker reads this instead of hardcoding a list.
 app.get("/collateral/supported", (req, res) => {
-  res.json({ network: activeNetwork(), collateral: supportedCollateral() });
+  // Lists the full QUOTE registry (settle + mainnet), each tagged drawable/quote-only. quoteOnly
+  // assets (e.g. mainnet USDY while the escrow is testnet) appear valued with the draw disabled.
+  res.json({ settleNetwork: settleNetwork(), network: activeNetwork(), collateral: supportedQuoteCollateral() });
 });
 
 // GET /collateral/quote?wallet=&token= -> the AUTHORITATIVE score-variable APR for a collateral line.
@@ -1076,14 +1078,18 @@ app.get("/collateral/quote", async (req, res) => {
     return res.status(400).json({ error: INVALID_WALLET_MSG });
   }
   const token = String(req.query.token || "").trim();
-  const reg = getCollateralRegistry()[token];
+  // Class resolves off the QUOTE registry (so mainnet-only assets like USDY price correctly), but the
+  // on-chain draw is gated separately by isDrawable() against the SETTLE registry. drawable is a hint
+  // for the frontend; the disburser re-checks the settle registry itself and never trusts this field.
+  const reg = getQuoteRegistry()[token];
   const cls = (reg && reg.underlyingClass) || (COLLATERAL_CLASSES.has(req.query.class) ? req.query.class : "stable");
   try {
     const scoreObj = await computeWalletScore(wallet);
     const score = Math.round(Number(scoreObj && scoreObj.score) || 0);
     const cycles = await readPoolCycles(wallet); // best-effort; 0 on failure (most conservative rate)
     const aprBps = collateralAprBps(cls, score, cycles);
-    res.json({ wallet, token: token || null, class: cls, score, cycles, aprBps, aprPct: aprBps / 100, policyVersion: POLICY.version });
+    const drawable = token ? isDrawable(token) : null;
+    res.json({ wallet, token: token || null, class: cls, score, cycles, aprBps, aprPct: aprBps / 100, drawable, quoteOnly: token ? !drawable : null, settleNetwork: settleNetwork(), policyVersion: POLICY.version });
   } catch (err) {
     console.error("collateral quote error:", err);
     if (err.message === "QUERY_TIMEOUT") {
@@ -1111,7 +1117,10 @@ app.get("/df-credit/quote", async (req, res) => {
       computeWalletScore(wallet),
       portfolioService.getPortfolio(wallet).catch((e) => { console.error("df-credit: portfolio unavailable:", e.message); return null; })
     ]);
-    res.json({ wallet, ...collateralEngine.quote({ portfolio, score, structure, termDays }, POLICY, getCollateralRegistry()), holdingsAsOf: portfolio ? portfolio.asOf : null });
+    // Value against the QUOTE registry (settle + mainnet); pass the SETTLE registry so each line is
+    // tagged drawable/quote-only. The quote may value mainnet USDY while settlement is still testnet.
+    const terms = collateralEngine.quote({ portfolio, score, structure, termDays }, POLICY, getQuoteRegistry(), getCollateralRegistry(settleNetwork()));
+    res.json({ wallet, ...terms, settleNetwork: settleNetwork(), holdingsAsOf: portfolio ? portfolio.asOf : null });
   } catch (err) {
     console.error("df-credit quote error:", err);
     if (err.message === "QUERY_TIMEOUT") {
@@ -1164,8 +1173,11 @@ app.post("/df-credit/accept", express.json({ limit: "4kb" }), async (req, res) =
       computeWalletScore(wallet),
       portfolioService.getPortfolio(wallet).catch(() => null)
     ]);
-    const terms = collateralEngine.quote({ portfolio, score, structure, termDays }, POLICY, getCollateralRegistry());
+    const terms = collateralEngine.quote({ portfolio, score, structure, termDays }, POLICY, getQuoteRegistry(), getCollateralRegistry(settleNetwork()));
     if (!terms.eligible) return res.status(409).json({ error: terms.reason || "This wallet no longer has an eligible DeFindex position." });
+    // Draw gate: a quote-only line (valued on a network we can't settle on yet, e.g. mainnet USDY while
+    // the escrow is testnet) can't be accepted for a draw — the disburser would never fund it anyway.
+    if (terms.quoteOnly) return res.status(409).json({ error: "This collateral is available for quotes only right now; the on-chain draw opens at mainnet launch.", terms });
 
     // Tolerance check against what the client says it accepted (guards against tampering/stale quotes).
     const claimed = body.quote || {};

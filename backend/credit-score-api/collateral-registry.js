@@ -114,14 +114,46 @@ const REGISTRIES = {
   },
 };
 
-// Which network's collateral list is active. Defaults to testnet (where we are today); flip to
-// "mainnet" via env at launch. Read lazily so tests/ops can override process.env before a call.
-function activeNetwork() {
+// --- Two network scopes ---------------------------------------------------------------------------
+// There are TWO networks in play, and they are not the same today:
+//
+//   SETTLE network — where the on-chain DRAW happens (escrow custody + treasury USDC disburse +
+//     engine FUND attestation). This is testnet right now. Governs what can actually be funded.
+//   QUOTE  network — what the off-chain VALUATION can see. Holdings are read from mainnet Horizon
+//     and scores from the mainnet bureau, so the quote can honestly value mainnet assets (e.g. USDY)
+//     even while settlement is still on testnet.
+//
+// A single global flag can't express "quote on mainnet, settle on testnet", so we keep them separate.
+// The quote registry is a SUPERSET of the settle registry; anything in the quote registry but not the
+// settle registry is "quote-only" (drawable:false) until settlement catches up. The draw is gated by
+// the settle registry alone (see isDrawable + disburser-ops makeVerdictBuilder), never by the quote.
+
+// The SETTLE network. Defaults to testnet (where we are today); flip to "mainnet" via env at launch.
+// Read lazily so tests/ops can override process.env before a call.
+function settleNetwork() {
   return process.env.COLLATERAL_NETWORK || process.env.STELLAR_NETWORK || process.env.NETWORK || "testnet";
 }
+// Back-compat alias: existing callers that mean "the settle network" keep working unchanged.
+const activeNetwork = settleNetwork;
 
-function getCollateralRegistry(network = activeNetwork()) {
+function getCollateralRegistry(network = settleNetwork()) {
   return REGISTRIES[network] || {};
+}
+
+// The QUOTE registry: everything valuation can see = the settle-network entries (always quotable AND
+// drawable) PLUS the mainnet entries (quotable now, drawable once settlement is on mainnet). On a
+// mainnet settle network this collapses to just the mainnet registry. Keys never collide (testnet
+// contract ids vs mainnet SACs); if they ever did, the mainnet entry wins, which is correct for value.
+function getQuoteRegistry() {
+  return { ...getCollateralRegistry(settleNetwork()), ...(REGISTRIES.mainnet || {}) };
+}
+
+// The DRAW gate: can this collateral token be funded on-chain RIGHT NOW? True only if it is an enabled
+// entry in the SETTLE-network registry. This is the single source of truth the disburser must use
+// before signing a FUND attestation — it must never trust a drawable flag coming back in a quote.
+function isDrawable(id, network = settleNetwork()) {
+  const reg = getCollateralRegistry(network);
+  return !!(reg[id] && reg[id].enabled);
 }
 
 // Enabled share-token contract ids for a network — the exact tokens to look for in a wallet.
@@ -130,32 +162,55 @@ function supportedShareTokens(network = activeNetwork()) {
   return Object.keys(reg).filter((id) => reg[id].enabled);
 }
 
-// Public, UI-friendly list for GET /collateral/supported (hides nothing secret; it's on-chain).
-function supportedCollateral(network = activeNetwork()) {
+// Shape one registry entry for the public UI list, tagging whether it can be drawn on-chain now
+// (drawable) vs quote-only. `drawableIds` is the set of enabled settle-network ids.
+function shapeEntry(shareToken, v, drawableIds) {
+  return {
+    shareToken,
+    protocol: v.protocol,
+    kind: v.kind,
+    label: v.label,
+    symbol: v.symbol,
+    underlyingClass: v.underlyingClass,
+    advanceRate: v.advanceBps / 10000,
+    liquidationLtv: v.liquidationLtvBps / 10000,
+    priceSource: v.priceSource || "underlying",
+    parUsd: v.parUsd != null ? v.parUsd : null,
+    clawback: v.clawback === true,
+    issuer: v.issuer || null,
+    faucet: v.faucet || null,
+    drawable: drawableIds.has(shareToken), // false = quote-only (valued now, on-chain draw at launch)
+  };
+}
+
+// Public, UI-friendly list for a single network (defaults to settle). Every entry here is drawable.
+function supportedCollateral(network = settleNetwork()) {
   const reg = getCollateralRegistry(network);
+  const drawableIds = new Set(supportedShareTokens(settleNetwork()));
   return Object.entries(reg)
     .filter(([, v]) => v.enabled)
-    .map(([shareToken, v]) => ({
-      shareToken,
-      protocol: v.protocol,
-      kind: v.kind,
-      label: v.label,
-      symbol: v.symbol,
-      underlyingClass: v.underlyingClass,
-      advanceRate: v.advanceBps / 10000,
-      liquidationLtv: v.liquidationLtvBps / 10000,
-      priceSource: v.priceSource || "underlying",
-      parUsd: v.parUsd != null ? v.parUsd : null,
-      clawback: v.clawback === true,
-      issuer: v.issuer || null,
-      faucet: v.faucet || null,
-    }));
+    .map(([shareToken, v]) => shapeEntry(shareToken, v, drawableIds));
+}
+
+// Public list for GET /collateral/supported: the full QUOTE registry (settle + mainnet), each tagged
+// drawable/quote-only. The frontend's collateral picker reads this so quote-only assets (e.g. USDY
+// while the escrow is testnet) show up, valued, with the on-chain draw disabled until launch.
+function supportedQuoteCollateral() {
+  const reg = getQuoteRegistry();
+  const drawableIds = new Set(supportedShareTokens(settleNetwork()));
+  return Object.entries(reg)
+    .filter(([, v]) => v.enabled)
+    .map(([shareToken, v]) => shapeEntry(shareToken, v, drawableIds));
 }
 
 module.exports = {
   REGISTRIES,
-  activeNetwork,
+  settleNetwork,
+  activeNetwork, // alias of settleNetwork (back-compat)
   getCollateralRegistry,
+  getQuoteRegistry,
+  isDrawable,
   supportedShareTokens,
   supportedCollateral,
+  supportedQuoteCollateral,
 };

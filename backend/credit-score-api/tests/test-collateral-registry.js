@@ -1,7 +1,7 @@
 const assert = require("assert");
 const { POLICY } = require("../credit-line");
 const { defindexCollateral, quote } = require("../collateral-engine");
-const { supportedCollateral, getCollateralRegistry } = require("../collateral-registry");
+const { supportedCollateral, supportedQuoteCollateral, getCollateralRegistry, getQuoteRegistry, isDrawable, settleNetwork } = require("../collateral-registry");
 
 // Builders matching portfolio.js output shapes (same as test-collateral-engine.js).
 const ua = (code, usd, extra = {}) => ({ code, contractId: "C" + code, amount: usd, usdValue: usd, priceSource: "verified", ...extra });
@@ -84,5 +84,41 @@ assert.strictEqual(
   "CB3YA656OYIHU57657I5KGSBRHE5I3OZU4VFC22PYAOANFZHEWNYGAGP",
   "USDY collateral is keyed by its SAC contract id (matches PRICED_TOKENS)"
 );
+
+// 8. Two-network split: with settle defaulting to testnet, the QUOTE registry is the union
+//    (testnet entries + mainnet USDY), and drawable reflects the SETTLE network only.
+delete process.env.COLLATERAL_NETWORK; delete process.env.STELLAR_NETWORK; delete process.env.NETWORK;
+assert.strictEqual(settleNetwork(), "testnet", "settle network defaults to testnet today");
+const quoteReg = getQuoteRegistry();
+const USDY = "CB3YA656OYIHU57657I5KGSBRHE5I3OZU4VFC22PYAOANFZHEWNYGAGP";
+const TESTNET_CETES = "CC72F57YTPX76HAA64JQOEGHQAPSADQWSY5DWVBR66JINPFDLNCQYHIC";
+assert.ok(quoteReg[USDY], "quote registry includes mainnet USDY");
+assert.ok(quoteReg[TESTNET_CETES], "quote registry still includes testnet collateral (union)");
+
+// drawable: USDY is mainnet-only → NOT drawable on the testnet settle network; CETES is.
+assert.strictEqual(isDrawable(USDY), false, "USDY is quote-only while settlement is testnet");
+assert.strictEqual(isDrawable(TESTNET_CETES), true, "testnet CETES is drawable on the settle network");
+
+// 9. The public quote list tags each entry drawable/quote-only.
+const quoteList = supportedQuoteCollateral();
+const usdyQ = quoteList.find((c) => c.symbol === "USDY");
+assert.ok(usdyQ, "USDY appears in the quote-registry list");
+assert.strictEqual(usdyQ.drawable, false, "USDY is surfaced as quote-only (drawable:false)");
+const cetesQ = quoteList.find((c) => c.shareToken === TESTNET_CETES);
+assert.ok(cetesQ && cetesQ.drawable === true, "testnet collateral is surfaced as drawable");
+
+// 10. engine quote tags drawable per item + top-level quoteOnly when a settle registry is passed.
+const usdyTok = { code: "USDY", contractId: USDY, balance: 100, usdPrice: 1.16, usdValue: 116, transferable: true, clawback: true, priceSource: "verified" };
+const usdyPortfolio = { wallet: "GUSDY", totals: { debtUsd: 0 }, tokens: [usdyTok], positions: [] };
+const usdyQuote = quote({ portfolio: usdyPortfolio, score: score(80), structure: "open_ended" }, POLICY, getQuoteRegistry(), getCollateralRegistry("testnet"));
+assert.strictEqual(usdyQuote.eligible, true, "USDY is valued (eligible) even while quote-only");
+assert.strictEqual(usdyQuote.quoteOnly, true, "USDY quote is flagged quote-only");
+assert.strictEqual(usdyQuote.drawable, false, "USDY quote is not drawable on the testnet settle network");
+assert.strictEqual(usdyQuote.collateral.assets[0].drawable, false, "the USDY line item is tagged not drawable");
+
+// When settled on mainnet, the same USDY holding becomes drawable.
+const usdyQuoteMainnet = quote({ portfolio: usdyPortfolio, score: score(80), structure: "open_ended" }, POLICY, getQuoteRegistry(), getCollateralRegistry("mainnet"));
+assert.strictEqual(usdyQuoteMainnet.drawable, true, "USDY is drawable once the settle registry is mainnet");
+assert.strictEqual(usdyQuoteMainnet.quoteOnly, false);
 
 console.log("all collateral-registry assertions passed");

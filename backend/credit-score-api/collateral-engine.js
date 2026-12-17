@@ -129,11 +129,29 @@ function engineCollateral(portfolio, policy = POLICY, registry = {}) {
 
 // Compute the full quote/terms for a dfToken-backed USDC advance. Pure given the inputs + policy.
 // structure: "open_ended" (default) | "fixed_term"; termDays only used for fixed_term.
-function quote({ portfolio, score, structure, termDays }, policy = POLICY, registry = {}) {
+//
+// `registry` is the QUOTE registry (what valuation can see). `settleRegistry` (optional) is the
+// SETTLE-network registry (what can actually be drawn on-chain now). When supplied, each collateral
+// item is tagged drawable (present + enabled in the settle registry) and the quote carries top-level
+// drawable/quoteOnly flags. It is ONLY a hint for the UI — the on-chain draw is gated independently by
+// the disburser against the settle registry and must never trust these flags. Omit settleRegistry to
+// keep the pre-split behaviour (no drawable annotation).
+function quote({ portfolio, score, structure, termDays }, policy = POLICY, registry = {}, settleRegistry = null) {
   const cfg = policy.dfCredit;
   const wallet = (score && score.wallet) || (portfolio && portfolio.wallet) || null;
   const s = score && typeof score.score === "number" ? score.score : 0;
   const collateral = engineCollateral(portfolio, policy, registry);
+
+  // Draw gate (UI hint): tag each pledged item drawable iff it's an enabled entry in the settle
+  // registry. Items only in the quote registry (e.g. mainnet USDY while the escrow is testnet) are
+  // quote-only. anyDrawable drives the top-level flag; undefined when no settleRegistry was passed.
+  let anyDrawable;
+  if (settleRegistry) {
+    const canDraw = (id) => !!(settleRegistry[id] && settleRegistry[id].enabled);
+    collateral.vaults = collateral.vaults.map((v) => ({ ...v, drawable: canDraw(v.shareToken) }));
+    collateral.assets = collateral.assets.map((a) => ({ ...a, drawable: canDraw(a.token) }));
+    anyDrawable = [...collateral.vaults, ...collateral.assets].some((it) => it.drawable);
+  }
 
   if ((!collateral.vaults.length && !collateral.assets.length) || collateral.lendableUsd <= 0) {
     return {
@@ -191,6 +209,10 @@ function quote({ portfolio, score, structure, termDays }, policy = POLICY, regis
     wallet,
     asOf: new Date().toISOString(),
     eligible: true,
+    // Draw gate (UI hint only; on-chain draw is gated by the disburser against the settle registry):
+    // drawable = at least one pledged item can be funded on-chain now; quoteOnly = valued but nothing
+    // can be drawn yet (e.g. mainnet USDY while the escrow is still testnet). Omitted pre-split.
+    ...(settleRegistry ? { drawable: anyDrawable, quoteOnly: !anyDrawable } : {}),
     collateral,
     advance: {
       rate,

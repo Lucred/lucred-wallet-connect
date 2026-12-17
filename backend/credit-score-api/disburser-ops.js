@@ -14,7 +14,7 @@ const {
 const att = require("./attestation");
 const { planDisbursements } = require("./disburser");
 const onchain = require("./collateral-onchain");
-const { getCollateralRegistry } = require("./collateral-registry");
+const { getCollateralRegistry, settleNetwork } = require("./collateral-registry");
 
 // ---- pure core (tested) ----------------------------------------------------------------------------
 // loadOpenLoans() -> [{ loanId, borrower, collateralToken, collateralAmount, principal, aprBps, lastSeq }]
@@ -93,10 +93,14 @@ async function enumerateOpenLoans(server, escrowId, lookbackLedgers = 100_000) {
 
 // Build the engine's verdict for one loan: the authoritative apr (from our own /collateral/quote, the
 // single pricing source the frontend also uses) and the largest principal the collateral supports.
-function makeVerdictBuilder({ apiBaseUrl, registry = getCollateralRegistry() }) {
+// The draw gate lives HERE: `registry` is the SETTLE-network registry, so a loan whose collateral is
+// only in the quote registry (e.g. mainnet USDY while the escrow is testnet) has no entry → no verdict
+// → no FUND signature → it can never be funded. This never trusts a drawable flag from a quote
+// response; it decides straight from the settle registry, which is the single source of truth.
+function makeVerdictBuilder({ apiBaseUrl, registry = getCollateralRegistry(settleNetwork()) }) {
   return async function buildVerdict(loan) {
     const reg = registry[loan.collateralToken];
-    if (!reg) return null; // unknown collateral → don't fund
+    if (!reg) return null; // unknown / not-drawable-on-settle-network collateral → don't fund
     const url = `${apiBaseUrl.replace(/\/$/, "")}/collateral/quote?wallet=${encodeURIComponent(loan.borrower)}&token=${encodeURIComponent(loan.collateralToken)}`;
     const res = await fetch(url);
     if (!res.ok) return null;
