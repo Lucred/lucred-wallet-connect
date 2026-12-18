@@ -15,6 +15,7 @@ const { compositeScore } = require("./underwriting-sources");
 const collateralEngine = require("./collateral-engine");
 const { getCollateralRegistry, getQuoteRegistry, supportedQuoteCollateral, isDrawable, activeNetwork, settleNetwork } = require("./collateral-registry");
 const { collateralAprBps } = require("./collateral-apr");
+const { buildWrapped, encodeShare, decodeShare } = require("./wrapped");
 const { readPoolCycles } = require("./collateral-onchain");
 const { getClassicActivity, classicPoints } = require("./classic-activity");
 const { createAnalytics } = require("./analytics");
@@ -1031,6 +1032,96 @@ app.get("/score", async (req, res) => {
       return res.status(504).json({ error: "This wallet has unusually high transaction volume and timed out while scoring. Please try again." });
     }
     res.status(500).json({ error: "Internal error computing score." });
+  }
+});
+
+// Build the LCRD Wrapped payload for a resolved wallet + year. Reuses computeWalletScore for the
+// official score/tier and one cheap aggregate query (clustered by userAddress) for the year's activity.
+// Throws QUERY_TIMEOUT on a mega-wallet. No funds move; nothing is written.
+async function computeWrapped(wallet, year) {
+  // Linked G-address (for smart wallets) is merged the same way scoring does, so the Wrapped covers the
+  // full footprint. computeWalletScore resolves it internally; mirror it for the aggregate query.
+  const linkedG = wallet[0] === "C" ? await resolveLinkedGAddress(wallet).catch(() => null) : null;
+  const wallets = linkedG ? [wallet, linkedG] : [wallet];
+  const aggPromise = bq.query({
+    query:
+      "SELECT " +
+      "  MIN(blockCloseTime) AS firstSeen, " +
+      "  COUNT(*) AS totalEvents, " +
+      "  COUNTIF(EXTRACT(YEAR FROM blockCloseTime) = @year) AS eventsThisYear, " +
+      "  COUNT(DISTINCT protocolName) AS protocolsAllTime, " +
+      "  COUNT(DISTINCT IF(EXTRACT(YEAR FROM blockCloseTime) = @year, protocolName, NULL)) AS protocolsThisYear, " +
+      "  COUNT(DISTINCT IF(EXTRACT(YEAR FROM blockCloseTime) = @year, DATE(blockCloseTime), NULL)) AS activeDaysThisYear, " +
+      "  COUNTIF(EXTRACT(YEAR FROM blockCloseTime) = @year AND LOWER(eventType) LIKE '%repay%') AS repaymentsThisYear, " +
+      "  APPROX_TOP_COUNT(IF(EXTRACT(YEAR FROM blockCloseTime) = @year, protocolName, NULL), 5) AS topProtocols, " +
+      "  APPROX_TOP_COUNT(IF(EXTRACT(YEAR FROM blockCloseTime) = @year, category, NULL), 8) AS topCategories, " +
+      "  APPROX_TOP_COUNT(IF(EXTRACT(YEAR FROM blockCloseTime) = @year, FORMAT_DATE('%Y-%m', DATE(blockCloseTime)), NULL), 1) AS busiestMonth " +
+      "FROM `credit_bureau.credit_events_normalized` " +
+      "WHERE userAddress IN UNNEST(@wallets) AND category != 'mass_distribution'",
+    params: { wallets, year },
+  });
+  const [score, aggRows] = await Promise.all([
+    computeWalletScore(wallet),
+    Promise.race([aggPromise, new Promise((_, rej) => setTimeout(() => rej(new Error("QUERY_TIMEOUT")), 25000))]),
+  ]);
+  const agg = (aggRows && aggRows[0] && aggRows[0][0]) || {};
+  return buildWrapped(score, agg, year);
+}
+
+function clampYear(raw) {
+  const nowYear = new Date().getUTCFullYear();
+  const y = parseInt(raw, 10);
+  return (!Number.isFinite(y) || y < 2015 || y > nowYear) ? nowYear : y;
+}
+
+// GET /wrapped?wallet=&year= -> a shareable year-in-review of the wallet's on-chain credit footprint
+// (LCRD Wrapped). Public, read-only, privacy-safe: counts/protocols/tiers/dates only, no USD balances.
+app.get("/wrapped", async (req, res) => {
+  const wallet = await resolveWallet(req.query.wallet);
+  if (!wallet) {
+    return res.status(400).json({ error: INVALID_WALLET_MSG });
+  }
+  try {
+    res.json(await computeWrapped(wallet, clampYear(req.query.year)));
+  } catch (err) {
+    console.error("Wrapped error:", err);
+    if (err.message === "QUERY_TIMEOUT") {
+      return res.status(504).json({ error: "This wallet has unusually high transaction volume and timed out. Please try again." });
+    }
+    res.status(500).json({ error: "Could not build your LCRD Wrapped right now." });
+  }
+});
+
+// GET /wrapped/share?wallet=&year= -> an OPAQUE share token for this wallet's card. The token encrypts
+// { wallet, year } so the shared URL (/wrapped?s=<token>) never carries the address. Stateless: nothing
+// is stored. Returns { id }.
+app.get("/wrapped/share", async (req, res) => {
+  const wallet = await resolveWallet(req.query.wallet);
+  if (!wallet) {
+    return res.status(400).json({ error: INVALID_WALLET_MSG });
+  }
+  res.json({ id: encodeShare(wallet, clampYear(req.query.year)) });
+});
+
+// GET /wrapped/s/:id -> resolve an opaque share token and return that card. The full address is REDACTED
+// from the response (wallet:null, only walletShort kept), so a recipient can't recover it even from the
+// JSON. A bad/tampered token is a 404.
+app.get("/wrapped/s/:id", async (req, res) => {
+  const decoded = decodeShare(req.params.id);
+  if (!decoded || !STELLAR_ADDRESS_RE.test(String(decoded.wallet || "").toUpperCase())) {
+    return res.status(404).json({ error: "This Wrapped link is invalid or has expired." });
+  }
+  try {
+    const payload = await computeWrapped(decoded.wallet.toUpperCase(), clampYear(decoded.year));
+    payload.wallet = null; // redact: recipients get only walletShort
+    payload.shared = true;
+    res.json(payload);
+  } catch (err) {
+    console.error("Wrapped share-resolve error:", err);
+    if (err.message === "QUERY_TIMEOUT") {
+      return res.status(504).json({ error: "This wallet timed out while building the card. Please try again." });
+    }
+    res.status(500).json({ error: "Could not load this Wrapped card right now." });
   }
 });
 

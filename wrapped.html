@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <link rel="icon" type="image/svg+xml" href="favicon-credit.svg" />
+  <title>LCRD Wrapped — your on-chain credit year</title>
+  <meta name="description" content="Your year on Stellar DeFi, wrapped. Score, protocols, activity — built from your public on-chain footprint by LCRD." />
+  <meta property="og:title" content="LCRD Wrapped — your on-chain credit year" />
+  <meta property="og:description" content="Your year on Stellar DeFi, wrapped. Built from your public on-chain footprint by LCRD." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" />
+  <link rel="stylesheet" href="/src/ui.css" />
+  <style>
+    /* The shareable card — self-contained so it screenshots cleanly. */
+    .wrapped-card{
+      position:relative; overflow:hidden; border-radius:22px; padding:26px 24px 22px;
+      color:#EAFBF4;
+      background:
+        radial-gradient(120% 90% at 85% -10%, rgba(39,179,147,.55), transparent 55%),
+        radial-gradient(120% 120% at -10% 110%, rgba(12,110,91,.75), transparent 60%),
+        linear-gradient(155deg,#06221C 0%,#0A3329 48%,#06211B 100%);
+      box-shadow:0 20px 50px rgba(0,0,0,.28); isolation:isolate;
+    }
+    .wrapped-card .wm{ position:absolute; inset:0; z-index:-1; opacity:.08;
+      background-image:radial-gradient(circle at 1px 1px, #fff 1px, transparent 0); background-size:22px 22px; }
+    .wc-top{ display:flex; align-items:center; justify-content:space-between; gap:10px; }
+    .wc-brand{ display:flex; align-items:center; gap:8px; font-weight:800; letter-spacing:.2px; }
+    .wc-brand svg{ width:22px; height:22px; }
+    .wc-year{ font:700 13px/1 "IBM Plex Mono",monospace; opacity:.8; letter-spacing:1px; }
+    .wc-badge{ font:600 11px/1 "IBM Plex Sans"; padding:4px 8px; border-radius:999px;
+      background:rgba(159,230,212,.16); color:#9FE6D4; border:1px solid rgba(159,230,212,.3); }
+    .wc-head{ font-family:"Bricolage Grotesque",sans-serif; font-weight:800; font-size:27px; line-height:1.08; margin:16px 0 2px; letter-spacing:-.4px; }
+    .wc-sub{ font:500 12.5px/1.4 "IBM Plex Sans"; opacity:.72; }
+    .wc-score{ display:flex; align-items:baseline; gap:10px; margin:18px 0 4px; }
+    .wc-score b{ font-family:"Bricolage Grotesque",sans-serif; font-weight:800; font-size:62px; line-height:.9; }
+    .wc-score .of{ font:600 15px/1 "IBM Plex Mono"; opacity:.6; }
+    .wc-tier{ margin-left:auto; text-align:right; }
+    .wc-tier .t{ font-family:"Bricolage Grotesque"; font-weight:800; font-size:30px; }
+    .wc-tier .l{ font:600 11px/1 "IBM Plex Sans"; opacity:.7; letter-spacing:1px; }
+    .wc-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:18px 0 4px; }
+    .wc-stat{ background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.09); border-radius:13px; padding:11px 12px; }
+    .wc-stat .n{ font-family:"Bricolage Grotesque"; font-weight:700; font-size:21px; }
+    .wc-stat .k{ font:500 11px/1.2 "IBM Plex Sans"; opacity:.68; margin-top:2px; }
+    .wc-chips{ display:flex; flex-wrap:wrap; gap:6px; margin-top:14px; }
+    .wc-chip{ font:600 11.5px/1 "IBM Plex Sans"; padding:6px 9px; border-radius:999px;
+      background:rgba(159,230,212,.12); border:1px solid rgba(159,230,212,.22); color:#C7F3E7; }
+    .wc-foot{ display:flex; align-items:center; justify-content:space-between; margin-top:18px;
+      font:600 11px/1 "IBM Plex Sans"; opacity:.7; }
+    .wc-foot .addr{ font-family:"IBM Plex Mono"; }
+    .inrow{ display:flex; gap:8px; flex-wrap:wrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <a class="logo" href="home.html" style="color:inherit"><svg class="brandmark" viewBox="0 0 24 24" aria-hidden="true"><rect class="mk" width="24" height="24" rx="7"/><path d="M6.5 15.5 A6 6 0 0 1 17.5 9.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><circle cx="17.5" cy="9.5" r="2" fill="#fff"/></svg>LCRD</a>
+      <div class="grow"></div>
+      <span class="netchip"><span class="d"></span>Testnet</span>
+      <button class="pill-addr" id="walletBtn"><span class="avatar"></span><span id="walletLbl">Connect</span></button>
+    </div>
+    <div class="wrap"><nav class="pages">
+      <a href="home.html">Home</a>
+      <a href="earn.html">Earn</a>
+      <a href="score.html">Borrow on score</a>
+      <a href="collateral.html">Borrow on collateral</a>
+      <a href="portfolio.html">Portfolio</a>
+      <a href="activity.html">Activity</a>
+      <a href="wrapped.html" aria-current="page">Wrapped</a>
+    </nav></div>
+  </header>
+
+  <main class="wrap">
+    <div class="view">
+      <div><div class="eyebrow">LCRD Wrapped</div><h2 style="font-size:26px;">Your on-chain credit year</h2>
+        <p class="sm muted" style="max-width:52ch;margin-top:4px;">Your year on Stellar DeFi, wrapped from your public on-chain footprint — score, protocols, activity. Enter a wallet or connect yours, then share it.</p>
+      </div>
+
+      <div class="card">
+        <div class="inrow">
+          <input id="addr" inputmode="text" spellcheck="false" placeholder="Stellar address (G… or C…)" class="field" style="flex:1;min-width:200px;" />
+          <button class="btn btn-primary" id="btn-gen">Wrap it</button>
+          <button class="btn" id="btn-connect">Connect wallet</button>
+        </div>
+        <div class="inrow" style="margin-top:10px;align-items:center;">
+          <label class="tiny muted" for="year">Year</label>
+          <select id="year" class="field" style="width:auto;padding:6px 10px;"></select>
+          <span class="tiny faint" id="status" style="margin-left:auto;"></span>
+        </div>
+      </div>
+
+      <!-- The shareable card (hidden until generated) -->
+      <div id="card-wrap" hidden>
+        <div class="wrapped-card" id="wrappedCard">
+          <div class="wm"></div>
+          <div class="wc-top">
+            <span class="wc-brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="rgba(255,255,255,.14)"/><path d="M6.5 15.5 A6 6 0 0 1 17.5 9.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><circle cx="17.5" cy="9.5" r="2" fill="#fff"/></svg>LCRD Wrapped</span>
+            <span class="wc-year" id="wc-year">2026</span>
+            <span class="wc-badge" id="wc-verified" hidden>✓ Verified</span>
+          </div>
+
+          <div class="wc-head" id="wc-headline">Your on-chain year on Stellar</div>
+          <div class="wc-sub" id="wc-since"></div>
+
+          <div class="wc-score">
+            <b id="wc-score">0</b><span class="of">/ 100</span>
+            <span class="wc-tier"><span class="t" id="wc-tier">C</span><span class="l">LCRD TIER</span></span>
+          </div>
+
+          <div class="wc-grid" id="wc-grid"></div>
+          <div class="wc-chips" id="wc-chips"></div>
+
+          <div class="wc-foot">
+            <span class="addr" id="wc-addr"></span>
+            <span>stellar.lcrd.fi</span>
+          </div>
+        </div>
+
+        <div class="inrow" style="margin-top:14px;">
+          <button class="btn btn-primary" id="btn-share">Share on X</button>
+          <button class="btn" id="btn-save">Save image</button>
+          <button class="btn" id="btn-copy">Copy link</button>
+          <button class="btn" id="btn-verify" hidden>Verify ownership (sign)</button>
+        </div>
+        <p class="tiny faint" style="margin-top:10px;">Built from public on-chain activity. No balances are shown or shared. Take a screenshot to share the card as an image. Not a credit decision or financial advice.</p>
+      </div>
+
+      <p class="foot">LCRD · on-chain credit · built on Stellar</p>
+    </div>
+  </main>
+
+  <div id="toast"></div>
+  <script type="module" src="/src/wrapped.ts"></script>
+</body>
+</html>

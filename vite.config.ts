@@ -13,6 +13,7 @@ const creditPages = {
   portfolio: resolve(__dirname, "portfolio.html"),
   activity: resolve(__dirname, "activity.html"),
   faucet: resolve(__dirname, "faucet.html"),
+  wrapped: resolve(__dirname, "wrapped.html"),
 };
 
 export default defineConfig(({ mode }) => {
