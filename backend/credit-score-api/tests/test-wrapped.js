@@ -22,7 +22,15 @@ const agg = {
     { value: "amm_liquidity", count: 60 },
     { value: null, count: 232 },
   ],
-  busiestMonth: [{ value: "2026-03", count: 51 }],
+  // Real BigQuery shape: the NULL bucket (all non-@year rows) is the highest-count entry and must be
+  // dropped, with the true busiest month then picked by count. The query asks for 13 slots precisely so
+  // the NULL bucket can't crowd out the real months (asking for 1 returned only NULL -> null in prod).
+  busiestMonth: [
+    { value: null, count: 232 }, // NULL bucket dominates — must be dropped, not chosen
+    { value: "2026-05", count: 40 },
+    { value: "2026-03", count: 51 }, // true busiest (highest real month)
+    { value: "2026-02", count: 33 },
+  ],
 };
 const score = { wallet: "GWALLET", score: 78, tier: "A", path: "lending", classic: { ageYears: 2.6 } };
 
@@ -56,7 +64,8 @@ assert.ok(!w.topProtocols.some((p) => p.name == null), "no null protocol entries
 assert.strictEqual(w.categories[0].label, "Lending");
 assert.ok(!w.categories.some((c) => c.name == null));
 
-// Busiest month resolves to a name.
+// Busiest month resolves to a name: NULL bucket dropped, highest real month chosen (not the NULL bucket,
+// and not merely the first array element).
 assert.strictEqual(w.busiestMonth.month, "2026-03");
 assert.strictEqual(w.busiestMonth.label, "March");
 assert.strictEqual(w.busiestMonth.count, 51);

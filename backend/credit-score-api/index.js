@@ -1055,7 +1055,10 @@ async function computeWrapped(wallet, year) {
       "  COUNTIF(EXTRACT(YEAR FROM blockCloseTime) = @year AND LOWER(eventType) LIKE '%repay%') AS repaymentsThisYear, " +
       "  APPROX_TOP_COUNT(IF(EXTRACT(YEAR FROM blockCloseTime) = @year, protocolName, NULL), 5) AS topProtocols, " +
       "  APPROX_TOP_COUNT(IF(EXTRACT(YEAR FROM blockCloseTime) = @year, category, NULL), 8) AS topCategories, " +
-      "  APPROX_TOP_COUNT(IF(EXTRACT(YEAR FROM blockCloseTime) = @year, FORMAT_DATE('%Y-%m', DATE(blockCloseTime)), NULL), 1) AS busiestMonth " +
+      // 13 slots, not 1: the IF(...) emits NULL for every non-@year row, and APPROX_TOP_COUNT counts that
+      // NULL bucket. With 1 slot the NULL bucket (all other years) crowds out the real month; 13 guarantees
+      // the NULL bucket + all 12 possible months are candidates, so topList can drop NULL and keep the top.
+      "  APPROX_TOP_COUNT(IF(EXTRACT(YEAR FROM blockCloseTime) = @year, FORMAT_DATE('%Y-%m', DATE(blockCloseTime)), NULL), 13) AS busiestMonth " +
       "FROM `credit_bureau.credit_events_normalized` " +
       "WHERE userAddress IN UNNEST(@wallets) AND category != 'mass_distribution'",
     params: { wallets, year },
