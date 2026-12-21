@@ -142,6 +142,28 @@ developer-surface work ahead. Items are marked **[done]**, **[in flight]**, or
         borrowed/repaid event — `payer` sits in the `repaid` data, borrower is `topic[1]`), and swap
         the testnet pool id for the mainnet id at launch. Scoring reads mainnet, so this is inert
         until the pool is on mainnet.
+- [ ] **[next] New mainnet indexing leads (2026-12-21 recon).** Two fresh signal sources vetted and
+      verified on-chain:
+      - **WhaleHub** (whalehub.io) — AQUA liquid-staking / yield optimizer, **mainnet-live and ready to
+        index now**. Add its own Soroban contracts to `registry.ts` (`whalehub`): staking
+        `CC72BEVVKHQ57PB5FCKAZYRXCSR6DOQSTN46QR7RZMMM64YWNRPDS24S`, rewards
+        `CC67FMPFQNGSFTXK53VUJ5FUTYQC6XVJPFZJCVTP4EGH7ZCQBNFOXQ5P`, vault
+        `CAMXZXXBD7DFBLYLHUW24U4MY37X7SU5XXT5ZVVUBXRXWLAIM7INI7G2` (all verified LIVE via RPC). Signals:
+        staking = commitment/tenure, reward-claim = voting-revenue yield (separate from earned income),
+        vault = capital. AQUA/Aquarius/ICE already covered. Its leverage+Blend contracts are **not yet
+        deployed** (skip until live — that'd be the borrow/repay prize). Low lift: confirm event topics
+        decode, add 3 registry rows, deploy indexer.
+      - **Zebec streaming payroll + AllUnity EURAU** — SDF's chosen enterprise payroll provider; live on
+        Stellar since Jun 15 2026 (USDC), EURAU euro-payroll pilot Jun 25 2026. The **highest-quality
+        earned-income rail on Stellar** (real enterprise salaries). Two paths: a Soroban streaming
+        contract + `bulkTransfer` classic payments. **Blocked on two identifiers:** the mainnet streaming
+        contract id (docs publish only testnet `CDWK5GRL…`; get from Zebec/SDF or the live app) and
+        Zebec's employer/disbursing accounts (for classic-payment attribution). EURAU verified authentic =
+        SEP-41 contract `CB44W727WSLHPXJ47A6DHF5D34RKWSOZAMEDXO3CF5TEEEQ2ZX4V3VRI` ("AllUnity EUR", dec 6).
+        **⚠️ The EURAU namespace on Stellar is full of scams** (stellar.expert tags the vanity
+        `GCCK…EURAU` issuer "malicious"); whitelist only the SEP-41 contract. Price EURAU (EUR/USD,
+        two-step) and watch it as a regulated-euro collateral candidate. Full detail + all ids in the
+        `third-party-scoring-protocols` watchlist memory.
 - [ ] **[planned] Sybil / cluster detection — common-funding-source signal.** The score floor is
       cheap to mint (one borrow→repay cycle takes a new wallet 0 → ~67, bottom of tier A) but
       deliberately inert: unsecured and score+collateral credit are gated on **tier A/B *and*

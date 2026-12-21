@@ -54,6 +54,22 @@ export const PROTOCOL_REGISTRY: Record<string, ProtocolInfo> = {
   CAAQJ6CN3KWJUG2CTUFUV27IL2BBWEIQKQA27HR7KFFZXROLHN6ELMBI: { protocolName: 'spectra', category: 'yield_derivatives' }, // PT sw-deJTRSY (Centrifuge) 2026/12/15
   CDHIBKKS53XQAMIDVL7SZLPM2DEHH3OCO7SU6IE3OW65LESYF5K5ABMU: { protocolName: 'spectra', category: 'yield_derivatives' }, // PT sw-deJTRSY (Centrifuge) 2027/03/15
 
+  // --- WhaleHub (AQUA liquid-staking / yield optimizer, whalehub.io) — mainnet-live, Soroban-native.
+  // Stake AQUA -> mint BLUB; WhaleHub pools ICE, votes it weekly on Aquarius, auto-compounds the AQUA
+  // yield back into the stake + a BLUB-AQUA vault. Only the STAKING contract is indexed: its vault/AMM
+  // pool (CAMXZXXB...) is an Aquarius-style AMM whose events aren't user-keyed, and the "rewards"
+  // contract (CC67FMPF...) is effectively eventless (rewards accrue via this contract's internal
+  // compound/rwd_add). Addresses from the app bundle (app.whalehub.io REACT_APP_*_CONTRACT_ID),
+  // existence + token metadata verified on mainnet RPC 2026-12-21.
+  // category 'yield_savings' => the staking/vault actions count as DeFi activity + protocol breadth +
+  // tenure, but NOT as realized-yield income: the income path (credit-score-api computeYield) keys on
+  // eventType 'deposit'/'withdraw', and WhaleHub emits blub_stk/unstake/vault_dep/vault_wd instead, so
+  // there is zero risk of double-counting auto-compounded yield as income. Mapping stake/unstake to a
+  // realized-yield income signal is a deliberate future refinement (validate the compounding math first).
+  // The parser restricts whalehub to its genuine user actions via WHALEHUB_USER_EVENTS (xdrParser.ts) so
+  // internal mechanics (ice_xfer, pol_dep, rwd_setl, compound, lock, ...) never pollute the score.
+  CC72BEVVKHQ57PB5FCKAZYRXCSR6DOQSTN46QR7RZMMM64YWNRPDS24S: { protocolName: 'whalehub', category: 'yield_savings', defaultAssetCode: 'AQUA' }, // staking (stake AQUA->BLUB + BLUB-AQUA vault)
+
   // --- Blend (lending) — #1 by TVL (~$150m) — 12 real pools, fully resolved ---
   // https://docs.blend.capital/mainnet-deployments (factory/backstop);
   // pool addresses are NOT fixed - Blend pools are deployed dynamically, so

@@ -20,7 +20,7 @@ const PROTOCOL_LABELS = {
   franklin_templeton_benji: "Franklin Templeton", huma_finance: "Huma", peridot: "Peridot",
   defa_invoicemate: "DEFA", k2_lend: "K2 Lend", vaquita: "Vaquita", alula: "Alula",
   slender: "Slender", spectra: "Spectra", templar: "Templar", untangled_rwa: "Untangled",
-  normal: "Normal", fundable: "Fundable", lcrd: "LCRD",
+  normal: "Normal", fundable: "Fundable", lcrd: "LCRD", whalehub: "WhaleHub",
 };
 
 // Maps the stored event categories (see credit_events_normalized) to friendly card labels. Several raw

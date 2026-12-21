@@ -1186,6 +1186,22 @@ function assembleFromFields(
   };
 }
 
+// WhaleHub's staking contract emits its genuine per-user actions interleaved with a lot of internal /
+// admin mechanics — and several of those internal events DO carry an address (ICE token transfers to
+// voters, the protocol-owned-liquidity treasury in `pol_dep`, the reward distributor in `rwd_setl`), so
+// the generic "needs a user address" gate alone would let them through and inflate a user's activity (or
+// mint score rows for the treasury/distributor). Allowlist the real user actions only: stake / unstake,
+// vault deposit / withdraw, and the auto-compound action + toggle. (Verified event names on mainnet via
+// Hubble history_contract_events, 2026-12-21.)
+const WHALEHUB_USER_EVENTS = new Set([
+  'blub_stk',  // stake AQUA -> BLUB (commitment); data[0] = staked amount
+  'unstake',   // unstake BLUB -> AQUA
+  'vault_dep', // deposit into the BLUB-AQUA vault (capital)
+  'vault_wd',  // withdraw from the vault
+  'ac_cmp',    // auto-compound executed for the user (re-commit)
+  'ac_set',    // user toggles auto-compound
+]);
+
 export function parseContractEvent(
   event: xdr.ContractEvent,
   contractId: string,
@@ -1219,6 +1235,11 @@ export function parseContractEvent(
   const eventTypeIndex = topics.findIndex((t) => t.type === 'scvSymbol');
   if (eventTypeIndex === -1) return null;
   const eventType = (topics[eventTypeIndex] as xdr.ScVal & { type: 'scvSymbol' }).sym.toString();
+
+  // WhaleHub: keep only genuine per-user actions; drop internal/admin events (compound, rwd_add,
+  // ice_xfer, pol_dep, rwd_setl, lock, upgrades, ...) even when they carry an address. See
+  // WHALEHUB_USER_EVENTS above and the registry.ts WhaleHub note.
+  if (protocolInfo.protocolName === 'whalehub' && !WHALEHUB_USER_EVENTS.has(eventType)) return null;
 
   // Search topics AND the data payload together for both the address and
   // the amount, flattened one level deep. Protocols don't agree on where
