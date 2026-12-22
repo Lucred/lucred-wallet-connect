@@ -1,61 +1,49 @@
 #!/usr/bin/env bash
 #
-# Weekly Zebec payroll income reconciliation.
+# Weekly Zebec payroll income reconciliation (portable node variant).
 #
-# Rebuilds credit_bureau.zebec_payroll_income from Hubble (crypto-stellar) and
-# reloads this source's rows into credit_bureau.oss_bounty_events, which the
-# credit-score-api reads as verified "Earned income" (raise-only, capped). See
-# sql/zebec_payroll_reconcile.sql for the full logic and guards.
+# Runs run-zebec-payroll.js, which executes sql/zebec_payroll_reconcile.sql as one
+# BigQuery script: rebuilds credit_bureau.zebec_payroll_income from Hubble and
+# reloads this source's rows into credit_bureau.oss_bounty_events, read by the
+# credit-score-api as verified "Earned income". Idempotent.
 #
-# WHY THIS EXISTS: the Zebec enrichment is a relational join (withdrawn stream ->
-# its created event, for the token + employer guard), which is a poor fit for the
-# live per-event indexer, so it runs as a scheduled BigQuery job here instead.
-# Idempotent: each run fully rebuilds the audit table and replaces this source's
-# oss_bounty_events rows (DELETE WHERE platform='zebec' then INSERT).
+# WHY A JOB (not the live indexer): the enrichment is a relational join (a withdrawn
+# stream -> its created event, for the token + employer guard), a poor fit for the
+# per-event indexer, so it runs as a scheduled BigQuery job here instead.
 #
-# REQUIREMENTS on the host (a BigQuery-credentialed box, e.g. lcrd-indexer):
-#   - the `bq` CLI authenticated for project lucred-715bc. On a GCP VM the
-#     attached service account (metadata ADC) is enough; it needs BigQuery Job
-#     User + Data Editor on the credit_bureau dataset and read on crypto-stellar.
-#   - if the host's gcloud/bq ships an old Python that chokes on PEP 604 unions
-#     ("TypeError: unsupported operand type(s) for |"), point CLOUDSDK_PYTHON at a
-#     3.11+ interpreter, e.g. CLOUDSDK_PYTHON=/usr/bin/python3.11 in the crontab.
+# REQUIREMENTS on the host (a BigQuery-credentialed box):
+#   - node >= 20.19 (or >= 22) reachable — @google-cloud/bigquery pulls in
+#     @stellar/stellar-sdk's ESM-only transitive dep in some paths; new node avoids
+#     ERR_REQUIRE_ESM. Point NODE_BIN at a good binary if the default is too old.
+#   - this folder's deps installed (cd here && npm ci --omit=dev).
+#   - BigQuery Application Default Credentials (gcloud auth application-default login,
+#     GOOGLE_APPLICATION_CREDENTIALS, or a GCP VM's attached service-account metadata).
+#     Needs BigQuery Job User + Data Editor on credit_bureau and read on crypto-stellar.
 #
-# INSTALL (on the scorer host):
+# On lcrd-indexer (no host node) the box uses the docker wrapper run-zebec-payroll-gcp.sh
+# instead (throwaway node:22-alpine), mirroring run-batch-score-gcp.sh.
+#
+# INSTALL (on a scorer host with node):
 #   chmod +x run-zebec-payroll.sh
 #   crontab -e   # then add (adjust the absolute path + log dir):
-#
 #   37 3 * * 0  /ABS/PATH/TO/backend/credit-score-api/run-zebec-payroll.sh >> /var/log/lcrd/zebec-payroll.log 2>&1
-#
-#   -> Sundays 03:37 UTC, ahead of the 04:07 batch-score distribution refresh and
-#      clear of the loader cron's :00/:10 slots so the full-scan jobs don't collide.
-#      Bump to daily ("37 3 * * *") if you want payroll fresher.
+#   -> Sundays 03:37 UTC, ahead of the 04:07 batch-score refresh and clear of loader slots.
 #
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SQL_FILE="$SCRIPT_DIR/sql/zebec_payroll_reconcile.sql"
-
+cd "$SCRIPT_DIR"
 export PATH="${PATH:-}:/usr/local/bin:/usr/bin:/bin"
-BQ_BIN="${BQ_BIN:-bq}"
-PROJECT="${BQ_PROJECT:-lucred-715bc}"
-
+NODE_BIN="${NODE_BIN:-node}"
 ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
-if ! command -v "$BQ_BIN" >/dev/null 2>&1; then
-  echo "----- $(ts) zebec-payroll ABORT: bq not found (BQ_BIN='$BQ_BIN'). -----"
-  exit 127
-fi
-if [ ! -f "$SQL_FILE" ]; then
-  echo "----- $(ts) zebec-payroll ABORT: SQL not found at $SQL_FILE -----"
-  exit 1
+if ! command -v "$NODE_BIN" >/dev/null 2>&1; then
+  echo "----- $(ts) zebec-payroll ABORT: node not found (NODE_BIN='$NODE_BIN'). -----"; exit 127
 fi
 
-echo "----- $(ts) zebec-payroll starting (project=$PROJECT) -----"
-if "$BQ_BIN" query --project_id="$PROJECT" --use_legacy_sql=false --quiet < "$SQL_FILE"; then
+echo "----- $(ts) zebec-payroll starting (cwd=$SCRIPT_DIR, node=$("$NODE_BIN" -v)) -----"
+if "$NODE_BIN" run-zebec-payroll.js; then
   echo "----- $(ts) zebec-payroll OK -----"
 else
-  code=$?
-  echo "----- $(ts) zebec-payroll FAILED (exit ${code}) -----"
-  exit "${code}"
+  code=$?; echo "----- $(ts) zebec-payroll FAILED (exit ${code}) -----"; exit "${code}"
 fi

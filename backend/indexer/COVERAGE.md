@@ -66,6 +66,14 @@ the Fundable note in `registry.ts`; re-run the query periodically to catch furth
 | **Drips Wave** | classic USDC payments | oss_bounty (counts $1 increments) | live, daily cron |
 | **HackMeridian** | classic USDC payments, memo-scoped | event_grant · ×0.35 | live, in payer registry |
 | **Boundless** | own Soroban contract (BQ events) | oss_bounty (bounty) / event_grant (hackathon, grant) · crowdfunding excluded | live, weekly cron |
+| **Zebec** | own Soroban streaming contracts (BQ reconciliation vs Hubble) | payroll · 1.0 | live, weekly cron (2026-12-22) — SDF enterprise payroll; `stream_withdrawn_event` income, token via withdrawn⋈created join on stream_id; USDC/EURAU(6dp)/EURC; guards: employer≠employee + employer funds ≥2 distinct employees |
+
+Zebec rail detail: mainnet streaming contracts `CBGU4YF7RZR2JRYQ6YXYJCROX47FJ3GFRWQSJJEEF5NAWU2OO3NUSZIW`
+(live 2026-06-25) + `CCU4XSIH2U4P3F42HW5DUIOCKFMMMSGAAKC4I4NSEIXUU2BPPWHMSHJX` (live 2026-11-24). The join
+lives in BigQuery (not the per-event indexer) via `credit-score-api/sql/zebec_payroll_reconcile.sql` +
+`run-zebec-payroll.js`; `batch_disb` (aggregate-only, no per-recipient breakdown) and `funds_withdrawn_event`
+(treasury fee sweep) are excluded. EURAU = SEP-41 `CB44W727WSLHPXJ47A6DHF5D34RKWSOZAMEDXO3CF5TEEEQ2ZX4V3VRI`
+(scam classic-asset issuers excluded); EURC = SAC `CDTKPWPLOURQA2SGTKTUQOWRCBZEORB4BWBOMJ3D3ZTQQSGE5F6JBQLV`.
 
 Excluded on purpose (not personal income): **KutanaPay** (cross-border trade), **Business-sale escrow**,
 **Cheese Pay** (consumer wallet). Stubbed/pending a mainnet `roles.platform` account: Offer Hub, PayOnProof,
