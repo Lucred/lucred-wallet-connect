@@ -427,7 +427,7 @@ const COMPONENT_INFO = {
   income:      { label: "Yield income", group: "income", explain: "Real yield from vaults and savings products: what you withdrew above what you deposited. Paper gains on a balance you haven't withdrawn don't count." },
   distribution:{ label: "Payroll / distributions", group: "income", explain: "Recurring claims from payroll or mass-distribution contracts. Claiming every month counts for more than one big claim." },
   rewards:     { label: "Protocol rewards", group: "income", explain: "Incentive rewards you have claimed (AQUA, BLND, Phoenix, gauge rewards). The smallest income signal, since rewards are incentives rather than organic income." },
-  earned_income:{ label: "OSS / escrow income", group: "income", explain: "Verified income earned through on-chain escrows — OSS-contributor bounties and escrow payroll (e.g. GrantFox via Trustless Work). Scored from real payouts actually received in the last 12 months, tied to a verifiable identity. It can only raise your score, never lower it." },
+  earned_income:{ label: "Earned income", group: "income", explain: "Verified income actually received on-chain in the last 12 months — OSS-contributor bounties and escrow payroll (e.g. GrantFox via Trustless Work) and salary from on-chain payroll streams (e.g. Zebec). It can only raise your score, never lower it." },
   classic:     { label: "Account age", group: "bonus", explain: "A small bonus for how long the account has existed and its classic Stellar history. Only added alongside DeFi activity." },
   floor:       { label: "Limited activity", group: "core", explain: "Not enough DeFi activity yet to score on breadth, volume and consistency, so the score is capped in tier C." }
 };
@@ -1009,7 +1009,7 @@ async function applyIncomeBlend(result, wallet) {
       result.tier = composite.score >= TIER_A_MIN_SCORE ? "A" : composite.score >= TIER_B_MIN_SCORE ? "B" : "C";
       if (result.path === "no-history") result.path = "income";
       result.reasons.push(
-        "Scored from verified on-chain earned income: " + oss.payouts12mo + " OSS-contributor payout" +
+        "Scored from verified on-chain earned income: " + oss.payouts12mo + " earned-income payout" +
         (oss.payouts12mo === 1 ? "" : "s") + " (~$" + Math.round(oss.bountyUsd12mo) + " received in the last 12 months" +
         (oss.githubEngagementVerified ? ", GitHub-verified" : "") + ")."
       );

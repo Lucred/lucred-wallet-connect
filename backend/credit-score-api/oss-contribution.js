@@ -1,11 +1,15 @@
-// Per-wallet OSS-contributor bounty income feature, read from `credit_bureau.oss_bounty_events`
-// (populated by the indexer's escrowBounty extractor: Trustless Work / GrantFox milestone releases).
+// Per-wallet verified earned-income feature, read from `credit_bureau.oss_bounty_events`
+// (populated by the indexer's escrowBounty extractor: Trustless Work / GrantFox milestone
+// releases, Drips Wave, and on-chain payroll — e.g. Zebec salary streams, loaded by the
+// zebec_payroll reconciliation job).
 // Shapes the `ossContribution` object consumed by the `oss_contribution` source in
-// underwriting-sources.js. Returns null when the wallet has no OSS bounty income (source then no-ops).
+// underwriting-sources.js. Returns null when the wallet has no earned income (source then no-ops).
 //
-// Net income = gross milestone amount minus the platform fee (platform_fee bps) and Trustless Work's
-// ~0.3% fee, matching the real on-chain transfer split. Only USD-pegged trustlines are counted (USDC
-// ≈ $1); other assets would need price normalization before they can be summed as USD.
+// Net income = gross amount minus the platform fee (platform_fee bps) and, for Trustless Work
+// escrows only, TW's ~0.3% fee, matching the real on-chain transfer split. Payroll rows carry
+// the amount already net to the employee, so no TW fee is applied to them. Amounts are priced to
+// USD via credit_bureau.asset_prices (USDC = 1.0; EURAU/EURC at the EUR peg), so any stable the
+// scorer already knows how to price is summed; assets with no price row are skipped.
 const { BigQuery } = require("@google-cloud/bigquery");
 const bq = new BigQuery();
 
@@ -40,15 +44,19 @@ async function fetchOssContribution(wallet) {
   const [rows] = await bq.query({
     query:
       "WITH paid AS (" +
-      "  SELECT engagementId, blockCloseTime, " +
+      "  SELECT e.engagementId, e.blockCloseTime, " +
       // Net income, discounted per income type. Sustained bounty/payroll income counts in full;
       // one-off event/travel grants (incomeType='event_grant', e.g. HackMeridian) are a weaker
       // creditworthiness signal, so they count at 0.35. Existing rows (oss_bounty) are unaffected.
-      "         amount * (1 - SAFE_DIVIDE(platformFeeBps, 10000) - 0.003) " +
-      "           * (CASE WHEN incomeType = 'event_grant' THEN 0.35 ELSE 1.0 END) AS netUsd " +
-      "  FROM " + TABLE +
-      "  WHERE receiver = @wallet AND assetCode = 'USDC' " + // USD-pegged only (1:1); extend when more priced
-      "    AND blockCloseTime >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 365 DAY)) " +
+      // TW's ~0.3% fee applies only to Trustless Work escrows; payroll amounts are already net.
+      // Priced to USD via asset_prices (USDC=1.0, EURAU/EURC EUR peg); unpriced assets drop out.
+      "         e.amount * (1 - SAFE_DIVIDE(e.platformFeeBps, 10000) - (CASE WHEN e.platform = 'zebec' THEN 0 ELSE 0.003 END)) " +
+      "           * (CASE WHEN e.incomeType = 'event_grant' THEN 0.35 ELSE 1.0 END) " +
+      "           * p.usdRate AS netUsd " +
+      "  FROM " + TABLE + " e " +
+      "  JOIN `credit_bureau.asset_prices` p ON p.assetCode = e.assetCode " +
+      "  WHERE e.receiver = @wallet " +
+      "    AND e.blockCloseTime >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 365 DAY)) " +
       "SELECT COUNT(*) AS payouts12mo, ROUND(SUM(netUsd), 2) AS bountyUsd12mo, " +
       "       TIMESTAMP_DIFF(CURRENT_TIMESTAMP(), MIN(blockCloseTime), DAY) AS tenureDays, " +
       "       TIMESTAMP_DIFF(CURRENT_TIMESTAMP(), MAX(blockCloseTime), DAY) AS lastPaidDaysAgo, " +

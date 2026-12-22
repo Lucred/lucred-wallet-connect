@@ -65,7 +65,7 @@ const SOURCES = [
   // platform account. The indexer emits a per-wallet `ossContribution` feature that this source scores;
   // it stays disabled until that feature is populated. Confirmed live on mainnet (low volume, early stage).
   {
-    id: "oss_contribution", label: "OSS-contributor bounty income (Trustless Work / GrantFox / Drips)", kind: "income",
+    id: "oss_contribution", label: "Verified earned income (OSS bounties, escrow & on-chain payroll)", kind: "income",
     // Live: oss-contribution.js reads credit_bureau.oss_bounty_events (GrantFox + Drips Wave + payroll).
     // Only contributes for wallets that actually have income.
     // POLICY: income alone is capped at 50 — a wallet with no on-chain repayment history can reach tier B

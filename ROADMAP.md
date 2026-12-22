@@ -142,28 +142,38 @@ developer-surface work ahead. Items are marked **[done]**, **[in flight]**, or
         borrowed/repaid event — `payer` sits in the `repaid` data, borrower is `topic[1]`), and swap
         the testnet pool id for the mainnet id at launch. Scoring reads mainnet, so this is inert
         until the pool is on mainnet.
-- [ ] **[next] New mainnet indexing leads (2026-12-21 recon).** Two fresh signal sources vetted and
-      verified on-chain:
-      - **WhaleHub** (whalehub.io) — AQUA liquid-staking / yield optimizer, **mainnet-live and ready to
-        index now**. Add its own Soroban contracts to `registry.ts` (`whalehub`): staking
-        `CC72BEVVKHQ57PB5FCKAZYRXCSR6DOQSTN46QR7RZMMM64YWNRPDS24S`, rewards
-        `CC67FMPFQNGSFTXK53VUJ5FUTYQC6XVJPFZJCVTP4EGH7ZCQBNFOXQ5P`, vault
-        `CAMXZXXBD7DFBLYLHUW24U4MY37X7SU5XXT5ZVVUBXRXWLAIM7INI7G2` (all verified LIVE via RPC). Signals:
-        staking = commitment/tenure, reward-claim = voting-revenue yield (separate from earned income),
-        vault = capital. AQUA/Aquarius/ICE already covered. Its leverage+Blend contracts are **not yet
-        deployed** (skip until live — that'd be the borrow/repay prize). Low lift: confirm event topics
-        decode, add 3 registry rows, deploy indexer.
-      - **Zebec streaming payroll + AllUnity EURAU** — SDF's chosen enterprise payroll provider; live on
-        Stellar since Jun 15 2026 (USDC), EURAU euro-payroll pilot Jun 25 2026. The **highest-quality
-        earned-income rail on Stellar** (real enterprise salaries). Two paths: a Soroban streaming
-        contract + `bulkTransfer` classic payments. **Blocked on two identifiers:** the mainnet streaming
-        contract id (docs publish only testnet `CDWK5GRL…`; get from Zebec/SDF or the live app) and
-        Zebec's employer/disbursing accounts (for classic-payment attribution). EURAU verified authentic =
-        SEP-41 contract `CB44W727WSLHPXJ47A6DHF5D34RKWSOZAMEDXO3CF5TEEEQ2ZX4V3VRI` ("AllUnity EUR", dec 6).
-        **⚠️ The EURAU namespace on Stellar is full of scams** (stellar.expert tags the vanity
-        `GCCK…EURAU` issuer "malicious"); whitelist only the SEP-41 contract. Price EURAU (EUR/USD,
-        two-step) and watch it as a regulated-euro collateral candidate. Full detail + all ids in the
-        `third-party-scoring-protocols` watchlist memory.
+- [x] **New mainnet indexing leads (2026-12-21 recon) — both shipped.**
+      - **WhaleHub** (whalehub.io) — AQUA liquid-staking / yield optimizer. **DONE:** staking contract
+        `CC72BEVVKHQ57PB5FCKAZYRXCSR6DOQSTN46QR7RZMMM64YWNRPDS24S` added to `registry.ts` (`whalehub`,
+        `yield_savings`) with a user-event allowlist in `xdrParser.ts`; backfilled + indexer deployed.
+        Its leverage+Blend contracts are **not yet deployed** (skip until live — that'd be the
+        borrow/repay prize).
+      - **Zebec streaming payroll + AllUnity EURAU/EURC — DONE (2026-12-22).** SDF's enterprise payroll
+        provider. Found + verified TWO mainnet streaming contracts on-chain (via Hubble event discovery,
+        not docs): `CBGU4YF7RZR2JRYQ6YXYJCROX47FJ3GFRWQSJJEEF5NAWU2OO3NUSZIW` (primary, live 2026-06-25)
+        and `CCU4XSIH2U4P3F42HW5DUIOCKFMMMSGAAKC4I4NSEIXUU2BPPWHMSHJX` (live 2026-11-24). Income event =
+        `stream_withdrawn_event` (realized pay; `topic[1]`=employee, `topic[2]`=stream_id, `amount` i64);
+        the token comes from the stream's `stream_created_event` (`topic[1]`=employer, `topic[2]`=employee,
+        `topic[3]`=stream_id, `data.token`). ~472 USDC + ~93 EURAU + 2 EURC employees from ~43 employers.
+        **Architecture:** a weekly BigQuery reconciliation (`sql/zebec_payroll_reconcile.sql` +
+        `run-zebec-payroll.sh`, runs against Hubble — the relational withdrawn→created join is a poor fit
+        for the per-event indexer) rebuilds `credit_bureau.zebec_payroll_income` (audit, employer in
+        `counterpartyAddress`) and feeds guarded rows into `credit_bureau.oss_bounty_events`, so Zebec
+        salary scores through the existing **Earned income** blend (`fetchOssContribution` →
+        `compositeScore`, raise-only, capped 50, confidence 0.5 w/o GitHub). Guards: dedup created per
+        stream_id; `employer != employee`; employer funds ≥2 distinct employees (anti-Sybil, dropped 9
+        single-pair employers); token allowlist. `fetchOssContribution` extended to price any stable via
+        `asset_prices` (not USDC-only) and to skip the TW fee for `platform='zebec'`. Tokens: USDC (7dp,
+        priced), EURAU SEP-41 `CB44W727WSLHPXJ47A6DHF5D34RKWSOZAMEDXO3CF5TEEEQ2ZX4V3VRI` ("AllUnity EUR",
+        6dp — **the only 6-decimal one**; priced row added mirroring EURC's EUR peg), EURC SAC
+        `CDTKPWPLOURQA2SGTKTUQOWRCBZEORB4BWBOMJ3D3ZTQQSGE5F6JBQLV` (7dp, already priced). **⚠️ The classic
+        EURAU namespace is full of scams** — only the SEP-41 contract is whitelisted. Deployed
+        credit-score-api rev `00066-k9g`. Full detail in the `third-party-scoring-protocols` memory.
+      - *Follow-ups:* (a) install the `run-zebec-payroll.sh` weekly crontab on the scorer host (lcrd-indexer);
+        (b) fold EURAU into the 6-hourly Kraken EUR refresh so its price isn't static; (c) optional:
+        give on-chain-verified payroll its own confidence tier (currently 0.5, same as non-GitHub OSS);
+        (d) Zebec `bulkTransfer` classic-payment rail (`batch_disb` logs only aggregate totals, no
+        per-recipient breakdown — unattributable on its own) still unindexed.
 - [ ] **[planned] Sybil / cluster detection — common-funding-source signal.** The score floor is
       cheap to mint (one borrow→repay cycle takes a new wallet 0 → ~67, bottom of tier A) but
       deliberately inert: unsecured and score+collateral credit are gated on **tier A/B *and*
