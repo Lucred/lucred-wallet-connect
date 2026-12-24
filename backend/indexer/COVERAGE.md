@@ -76,8 +76,14 @@ lives in BigQuery (not the per-event indexer) via `credit-score-api/sql/zebec_pa
 (scam classic-asset issuers excluded); EURC = SAC `CDTKPWPLOURQA2SGTKTUQOWRCBZEORB4BWBOMJ3D3ZTQQSGE5F6JBQLV`.
 
 Excluded on purpose (not personal income): **KutanaPay** (cross-border trade), **Business-sale escrow**,
-**Cheese Pay** (consumer wallet). Stubbed/pending a mainnet `roles.platform` account: Offer Hub, PayOnProof,
+**Cheese Pay** (consumer wallet). Stubbed/pending a mainnet `roles.platform` account: PayOnProof,
 Pacto, Trustless OSS, ArcusX.
+
+Not a single source — infrastructure (don't register as one platform): **Offer Hub** (offer-hub.tech) is a
+self-hosted marketplace *payments orchestrator* (Airtm fund-management + Trustless Work escrow), not a payer.
+Each marketplace self-hosts with its own Stellar account, so there's no one `roles.platform` to register; its
+Airtm settlement also breaks per-wallet attribution. Any real mainnet marketplace built on it escrows via TW,
+so it auto-surfaces in `oss_unknown_platforms` as its own account — evaluate each individually then. *Assessed 2026-12-24.*
 
 ## 3. Priced tokens (`PRICED_TOKENS`)
 XLM, USDC, EURC, USDT0, PYUSD, AQUA, BLND, CETES, USTRY, TESOURO, USDY.

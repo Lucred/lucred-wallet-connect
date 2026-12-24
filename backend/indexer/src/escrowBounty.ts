@@ -55,7 +55,10 @@ export const TRUSTLESS_WORK_PLATFORMS: PlatformRegistry = {
   // --- ecosystem platforms: fill the account when known (resolve the same way — read roles.platform from one of their mainnet escrows) ---
   // "<trustless_oss>":      { name: "Trustless-OSS", incomeType: "oss_bounty", include: true, weight: 0.7 },
   // "<boundless_platform>": { name: "Boundless",    incomeType: "grant",      include: true, weight: 0.6 },
-  // "<offer_hub>":          { name: "Offer Hub",    incomeType: "gig",        include: true, weight: 0.8 },
+  // Offer Hub (offer-hub.tech) is NOT a single platform — it's a self-hosted marketplace orchestrator
+  // (Airtm fund-mgmt + TW escrow). Each marketplace runs its own instance with its own account, so there's
+  // no one roles.platform to fill, and Airtm settlement breaks per-wallet attribution. Real mainnet builds
+  // on it escrow via TW and auto-surface in oss_unknown_platforms — evaluate each individually. (Assessed 2026-12-24.)
   // "<payonproof>":         { name: "PayOnProof",   incomeType: "gig",        include: true, weight: 0.8 },
   // "<pacto_platform>":     { name: "Pacto",        incomeType: "fx",         include: false },
 };
